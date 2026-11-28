@@ -2,6 +2,7 @@
 //
 //   snailsc import-legacy <legacy-dir> <src-dir>  legacy XML data -> typed record JSON (verified);
 //                                                images and shaders are copied unchanged
+//   snailsc import-fonts <xnb-dir> <src-dir>      compiled XNA SpriteFonts -> PNG atlas + record
 //   snailsc build <src-dir> <out-dir>             sources -> .spk packs (verified)
 //   snailsc convert <in> <out>                    between .xdf/.xml (legacy XML), .bdf and .json
 //   snailsc dump <file> [asset-path]              print a data file, or a pack's contents
@@ -17,6 +18,7 @@
 #include "core/log.h"
 #include "data/record_io.h"
 #include "legacy_import.h"
+#include "xnb.h"
 
 using namespace brain;
 using namespace snailsc;
@@ -498,11 +500,129 @@ int cmd_qoa(const char* in, const char* out) {
   return 0;
 }
 
+// Checks the XNB reader and the premultiply rule: decodes a compiled Texture2D and compares it with
+// the source PNG after premultiply_alpha. Prints the number of differing channels.
+int cmd_xnb_compare(const char* xnb_path, const char* png_path) {
+  Array<u8> xb, pb;
+  XnbFile xnb;
+  XnbTexture tex;
+  Image img;
+  String err;
+  if (!file_read(xnb_path, xb) || !xnb_read(xb.data(), xb.size(), xnb, &err) || !xnb_texture(xnb, tex, &err)) {
+    BRAIN_LOG_ERROR("%s: %s", xnb_path, err.empty() ? "cannot read" : err.c_str());
+    return 1;
+  }
+  if (!file_read(png_path, pb) || !png_decode(pb.data(), pb.size(), img, &err)) {
+    BRAIN_LOG_ERROR("%s: %s", png_path, err.empty() ? "cannot read" : err.c_str());
+    return 1;
+  }
+  if (img.width != tex.width || img.height != tex.height) {
+    printf("%s: size differs (%ux%u vs %ux%u)\n", png_path, tex.width, tex.height, img.width, img.height);
+    return 1;
+  }
+  premultiply_alpha(img);
+  u32 diff = 0, maxd = 0;
+  for (u32 i = 0; i < img.rgba.size(); ++i) {
+    u32 d = img.rgba[i] > tex.rgba[i] ? img.rgba[i] - tex.rgba[i] : tex.rgba[i] - img.rgba[i];
+    if (d) ++diff;
+    if (d > maxd) maxd = d;
+  }
+  printf("%s: format %d, %u of %u channels differ (max %u)\n", png_path, tex.format, diff, img.rgba.size(), maxd);
+  return diff ? 1 : 0;
+}
+
+// Bakes compiled XNA SpriteFonts (decision 2: keep the same fonts) into source assets under <src-dir>:
+//   fonts/<name>-texture.png      glyph atlas, straight alpha
+//   fonts/<name>.spritefont.json  record: SpriteFont { texture, lineSpacing, spacing, defaultCharacter }
+//                                 with one Glyph child per character (glyph rect, cropping, kerning)
+int cmd_import_fonts(const char* xnb_dir, const char* out_dir) {
+  Array<String> files;
+  if (!dir_list_files(xnb_dir, files)) { BRAIN_LOG_ERROR("cannot list %s", xnb_dir); return 1; }
+  u32 baked = 0, failed = 0;
+  for (const String& rel : files) {
+    if (!rel.view().ends_with(".xnb")) continue;
+    String src = String::format("%s/%s", xnb_dir, rel.c_str());
+    String name = String::format("fonts/%s", asset_path_of(rel).c_str());  // content path, as the game loads it
+    Array<u8> bytes;
+    XnbFile xnb;
+    XnbSpriteFont font;
+    String err;
+    if (!file_read(src.c_str(), bytes) || !xnb_read(bytes.data(), bytes.size(), xnb, &err)) {
+      BRAIN_LOG_ERROR("%s: %s", rel.c_str(), err.empty() ? "cannot read" : err.c_str());
+      ++failed;
+      continue;
+    }
+    if (!xnb_sprite_font(xnb, font, &err)) {
+      if (err == "not a SpriteFont") continue;  // TextFont data or other content in the folder
+      BRAIN_LOG_ERROR("%s: %s", rel.c_str(), err.c_str());
+      ++failed;
+      continue;
+    }
+    // XNA font textures are premultiplied white glyphs: r = g = b = a. Undo that exactly.
+    Image img;
+    img.width = font.texture.width;
+    img.height = font.texture.height;
+    img.rgba = font.texture.rgba;
+    bool white = true;
+    for (u32 i = 0; i < img.rgba.size(); i += 4) {
+      u8* px = &img.rgba[i];
+      if (px[0] != px[3] || px[1] != px[3] || px[2] != px[3]) white = false;
+      px[0] = px[1] = px[2] = 255;
+    }
+    if (!white) {
+      BRAIN_LOG_ERROR("%s: font texture is not premultiplied white; cannot restore straight alpha exactly", rel.c_str());
+      ++failed;
+      continue;
+    }
+    Array<u8> png;
+    png_encode(img, png);
+    String tex_path = String::format("%s-texture", name.c_str());
+    if (!write_file(String::format("%s/%s.png", out_dir, tex_path.c_str()), png.data(), png.size())) {
+      BRAIN_LOG_ERROR("%s: cannot write texture", rel.c_str());
+      ++failed;
+      continue;
+    }
+    Record rec("SpriteFont");
+    rec.add("texture", FieldValue::str(tex_path));
+    rec.add("lineSpacing", FieldValue::int32(font.line_spacing));
+    rec.add("spacing", FieldValue::float64(font.spacing));
+    if (font.has_default_char) rec.add("defaultCharacter", FieldValue::character(font.default_char));
+    for (u32 i = 0; i < font.characters.size(); ++i) {
+      Record& g = rec.add_child("Glyph");
+      g.add("char", FieldValue::character(font.characters[i]));
+      const Rectangle& gr = font.glyphs[i];
+      const Rectangle& cr = font.cropping[i];
+      g.add("x", FieldValue::int32(gr.x));
+      g.add("y", FieldValue::int32(gr.y));
+      g.add("width", FieldValue::int32(gr.width));
+      g.add("height", FieldValue::int32(gr.height));
+      g.add("cropX", FieldValue::int32(cr.x));
+      g.add("cropY", FieldValue::int32(cr.y));
+      g.add("cropWidth", FieldValue::int32(cr.width));
+      g.add("cropHeight", FieldValue::int32(cr.height));
+      g.add("leftBearing", FieldValue::float64(font.kerning_xz[i].x));
+      g.add("advance", FieldValue::float64(font.kerning_width[i]));
+      g.add("rightBearing", FieldValue::float64(font.kerning_xz[i].y));
+    }
+    if (!write_json(String::format("%s/%s.spritefont.json", out_dir, name.c_str()), rec, err)) {
+      BRAIN_LOG_ERROR("%s: %s", rel.c_str(), err.c_str());
+      ++failed;
+      continue;
+    }
+    printf("  %-28s %3u glyphs, %ux%u atlas (stored as SurfaceFormat %d)\n", name.c_str(), font.characters.size(),
+           img.width, img.height, font.texture.format);
+    ++baked;
+  }
+  printf("import-fonts: %u sprite fonts baked, %u failed\n", baked, failed);
+  return failed ? 1 : 0;
+}
+
 int usage() {
   fprintf(stderr,
           "usage:\n"
           "  snailsc import-legacy <legacy-dir> <src-dir>\n"
           "  snailsc build <src-dir> <out-dir>\n"
+          "  snailsc import-fonts <xnb-fonts-dir> <src-dir>\n"
           "  snailsc convert <in.xdf|.bdf|.json> <out.json|.bdf>\n"
           "  snailsc dump <file|pack.spk> [asset-path]\n"
           "  snailsc xnb-sound <in.xnb> <out.wav>\n"
@@ -516,8 +636,10 @@ int main(int argc, char** argv) {
   if (argc < 2) return usage();
   StrView cmd(argv[1]);
   if (cmd == "import-legacy" && argc == 4) return cmd_import_legacy(argv[2], argv[3]);
+  if (cmd == "import-fonts" && argc == 4) return cmd_import_fonts(argv[2], argv[3]);
   if (cmd == "build" && argc == 4) return cmd_build(argv[2], argv[3]);
   if (cmd == "convert" && argc == 4) return cmd_convert(argv[2], argv[3]);
+  if (cmd == "xnb-compare" && argc == 4) return cmd_xnb_compare(argv[2], argv[3]);
   if (cmd == "qoa" && argc == 4) return cmd_qoa(argv[2], argv[3]);
   if (cmd == "xnb-sound" && argc == 4) return cmd_xnb_sound(argv[2], argv[3]);
   if (cmd == "dump" && (argc == 3 || argc == 4)) return cmd_dump(argv[2], argc == 4 ? argv[3] : nullptr);

@@ -15,3 +15,12 @@ if(SNAILS_BUILD_TOOLS AND EXISTS "${PROJECT_SOURCE_DIR}/assets/legacy")
            COMMAND snailsc build "${CMAKE_BINARY_DIR}/import-test" "${CMAKE_BINARY_DIR}/packs-test")
   set_tests_properties(build_packs PROPERTIES DEPENDS import_legacy)
 endif()
+
+# LZX + premultiply check against a texture shipped by the original game (needs ../SnailsGame).
+set(SNAILS_ORIGINAL_CONTENT "${PROJECT_SOURCE_DIR}/../SnailsGame/Snails/Snails/Content")
+if(SNAILS_BUILD_TOOLS AND EXISTS "${SNAILS_ORIGINAL_CONTENT}/images/stage-objects.xnb"
+   AND EXISTS "${PROJECT_SOURCE_DIR}/assets/legacy")
+  add_test(NAME xnb_matches_source
+           COMMAND snailsc xnb-compare "${SNAILS_ORIGINAL_CONTENT}/images/stage-objects.xnb"
+                   "${PROJECT_SOURCE_DIR}/assets/legacy/images/stage-objects.png")
+endif()

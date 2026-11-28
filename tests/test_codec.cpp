@@ -208,3 +208,18 @@ TEST(qoa_round_trip_quality) {
   CHECK(pcm_snr_db(a, b) > 30.0);
   CHECK(!qoa_decode(q.data(), q.size() - 1, b));  // truncated
 }
+
+TEST(png_encode_round_trip) {
+  Image img;
+  img.width = 300;  // > 65535 bytes of scanlines: several stored blocks
+  img.height = 60;
+  img.rgba.resize(img.width * img.height * 4);
+  for (u32 i = 0; i < img.rgba.size(); ++i) img.rgba[i] = (u8)(i * 7 + (i >> 9));
+  Array<u8> png;
+  png_encode(img, png);
+  Image back;
+  String err;
+  CHECK(png_decode(png.data(), png.size(), back, &err));
+  CHECK(back.width == 300 && back.height == 60);
+  CHECK(back.rgba.size() == img.rgba.size() && memcmp(back.rgba.data(), img.rgba.data(), img.rgba.size()) == 0);
+}

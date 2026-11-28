@@ -35,7 +35,13 @@ Value types come from `tools/snailsc/legacy_schema.inc`. It lists the type each 
 tools/scripts/gen_legacy_schema.sh ../SnailsGame/Snails > tools/snailsc/legacy_schema.inc
 ```
 
-Images (`.png`) and shaders (`.fx`) are copied unchanged. XNA sprite fonts are imported by a later step.
+Images (`.png`) and shaders (`.fx`) are copied unchanged. See docs/ASSETS.md for which original repository each asset comes from.
+
+The XNA sprite fonts exist only compiled. They are baked once into a PNG atlas and a `SpriteFont` record each:
+
+```sh
+build/tools/snailsc/snailsc import-fonts ../SnailsGame/Snails/Snails/Content/fonts assets/src
+```
 
 Audio is converted once to WAV masters, using ffmpeg. This is the only external tool in the pipeline, and the build itself never runs it:
 
@@ -62,6 +68,7 @@ snailsc dump pack.spk [asset/path]                        # list a pack, or prin
 snailsc dump image.png                                    # size and CRC-32 of the decoded pixels
 snailsc qoa in.wav out.qoa|out.wav                        # QOA encode (or encode+decode) for listening tests
 snailsc xnb-sound in.xnb out.wav                          # PCM from a compiled XNA SoundEffect
+snailsc xnb-compare tex.xnb source.png                    # compiled texture vs premultiplied PNG
 ```
 
 The game assets (`assets/legacy`, `assets/src`, `tests/data/legacy`, `tests/replays/legacy`) are not GPL. They are ignored by git in this repository and belong in the private asset repository.

@@ -163,6 +163,57 @@ bool png_decode(const u8* data, u32 size, Image& out, String* error) {
   return true;
 }
 
+namespace {
+void push_be32(Array<u8>& o, u32 v) { for (int i = 3; i >= 0; --i) o.push((u8)(v >> (i * 8))); }
+void write_chunk(Array<u8>& out, const char* type, const Array<u8>& body) {
+  push_be32(out, body.size());
+  u32 start = out.size();
+  for (int i = 0; i < 4; ++i) out.push((u8)type[i]);
+  for (u8 b : body) out.push(b);
+  push_be32(out, crc32(out.data() + start, body.size() + 4));
+}
+}  // namespace
+
+void png_encode(const Image& img, Array<u8>& out) {
+  static const u8 sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+  out.clear();
+  for (u8 b : sig) out.push(b);
+  Array<u8> ihdr;
+  push_be32(ihdr, img.width);
+  push_be32(ihdr, img.height);
+  static const u8 fmt[5] = {8, 6, 0, 0, 0};  // 8-bit RGBA, deflate, no filter method, no interlace
+  for (u8 b : fmt) ihdr.push(b);
+  write_chunk(out, "IHDR", ihdr);
+
+  // Raw scanlines with filter byte 0, wrapped in zlib stored blocks (max 65535 bytes each).
+  Array<u8> raw;
+  u32 stride = img.width * 4;
+  raw.reserve((stride + 1) * img.height);
+  for (u32 y = 0; y < img.height; ++y) {
+    raw.push(0);
+    for (u32 x = 0; x < stride; ++x) raw.push(img.rgba[y * stride + x]);
+  }
+  Array<u8> z;
+  z.push(0x78);
+  z.push(0x01);
+  u32 pos = 0;
+  do {
+    u32 n = min(raw.size() - pos, 65535u);
+    z.push(pos + n == raw.size() ? 1 : 0);
+    z.push((u8)n);
+    z.push((u8)(n >> 8));
+    z.push((u8)~n);
+    z.push((u8)(~n >> 8));
+    for (u32 i = 0; i < n; ++i) z.push(raw[pos + i]);
+    pos += n;
+  } while (pos < raw.size());
+  u32 a = 1, b = 0;
+  for (u8 c : raw) { a = (a + c) % 65521; b = (b + a) % 65521; }
+  push_be32(z, (b << 16) | a);
+  write_chunk(out, "IDAT", z);
+  write_chunk(out, "IEND", Array<u8>());
+}
+
 void premultiply_alpha(Image& img) {
   u8* p = img.rgba.data();
   for (u32 i = 0, n = img.width * img.height; i < n; ++i, p += 4) {

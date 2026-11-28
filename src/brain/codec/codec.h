@@ -27,6 +27,10 @@ struct Image {
 // PNG: all colour types and bit depths, non-interlaced (every Snails atlas is non-interlaced).
 bool png_decode(const u8* data, u32 size, Image& out, String* error = nullptr);
 
+// PNG writer (RGBA8, straight alpha). zlib stream uses stored blocks: simple and exact; the files
+// are only written by tools, and the build packs pixels with LZ4 anyway.
+void png_encode(const Image& img, Array<u8>& out);
+
 // Premultiplies in place like XNA Color.FromNonPremultiplied: c = c * a / 255, truncated.
 void premultiply_alpha(Image& img);
 
