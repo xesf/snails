@@ -27,6 +27,7 @@ void shutdown();
 // Pumps OS events and updates the input state. Returns false once the user asked to quit.
 bool poll_events();
 void set_fullscreen(bool fullscreen);
+bool app_active();  // the window has focus (Game.IsActive)
 bool is_fullscreen();
 f64 time_seconds();  // monotonic
 
@@ -76,6 +77,8 @@ struct GamePadState {
 const KeyboardState& keyboard();
 const MouseState& mouse();
 const GamePadState& gamepad(u32 index);  // index 0..3
+// Moves the mouse pointer (backbuffer pixels), like Mouse.SetPosition.
+void set_mouse_position(i32 x, i32 y);
 // Characters typed since the last poll (UTF-32), for text entry.
 u32 text_input(u32* out, u32 max);
 

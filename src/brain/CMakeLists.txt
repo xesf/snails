@@ -29,3 +29,4 @@ target_sources(brain PRIVATE game_services.cpp effects/transform_effects.cpp gra
 target_sources(brain PRIVATE graphics/camera.cpp)
 target_sources(brain PRIVATE space/quadtree.cpp)
 target_sources(brain PRIVATE localization/language_manager.cpp)
+target_sources(brain PRIVATE input/input.cpp)

@@ -354,3 +354,126 @@ TEST(localization_strings_and_input_variants) {
   language_manager::language_changed();
   sv.resources = saved;
 }
+
+#include "input/input.h"
+
+struct FakeInput : InputSource {
+  RawMouse m;
+  RawKeyboard k;
+  RawGamePad g;
+  RawTouch t;
+  RawMouse mouse() override { return m; }
+  RawKeyboard keyboard() override { return k; }
+  RawGamePad gamepad(i32 i) override { return i == 0 ? g : RawGamePad(); }
+  RawTouch touch() override { return t; }
+  void set_mouse_position(i32 x, i32 y) override { m.x = (f32)x; m.y = (f32)y; }
+  void set_vibration(i32, f32, f32) override {}
+  bool app_active() override { return true; }
+  void key(u8 c, bool down) {
+    if (down) k.down[c >> 3] |= (u8)(1 << (c & 7));
+    else k.down[c >> 3] &= (u8)~(1 << (c & 7));
+  }
+};
+
+static void frame(InputBase& in, f64 ms = 16) {
+  BrainGameTime t = step(ms);
+  in.update_devices(t);
+  in.update(t);
+}
+
+TEST(input_mouse_keyboard_actions) {
+  FakeInput src;
+  InputBase in(src);
+  InputBase::Config c;
+  in.initialize(c);
+  src.m.left = true;
+  frame(in);
+  CHECK(in.has(InputBase::AcceptDown) && in.has(InputBase::Start) && !in.has(InputBase::Accept));
+  src.m.left = false;
+  frame(in);
+  CHECK(in.has(InputBase::Accept) && in.has(InputBase::AcceptUp));  // a click is the release
+  src.m.x = 100.7f;
+  frame(in);
+  CHECK(in.has(InputBase::CursorMotion) && in.motion_position == Vector2(100, 0));
+  src.key(xna_keys::Escape, true);
+  frame(in);
+  CHECK(in.has(InputBase::Cancel) && in.has(InputBase::Back));
+  frame(in);  // still held: pressed only fires once
+  CHECK(!in.has(InputBase::Cancel));
+  src.key(xna_keys::Escape, false);
+  frame(in, 100);
+  frame(in, 100);
+  CHECK(in.none() && in.time_idle_ms() >= 199.0);
+}
+
+TEST(input_gamepad_dead_zones_and_buttons) {
+  RawGamePad raw;
+  raw.connected = true;
+  raw.left_x = 0.2f;   // inside the left dead zone (0.2395)
+  raw.left_y = 1.0f;
+  raw.right_trigger = 0.2f;
+  GamePadState s = gamepad_state_from_raw(raw);
+  CHECK(s.left_stick.x == 0 && fabsf(s.left_stick.y - 1.0f) < 1e-6f);
+  CHECK(s.is_down(xna_buttons::RightTrigger) && s.is_down(xna_buttons::LeftThumbstickUp));
+  FakeInput src;
+  InputBase in(src);
+  InputBase::Config c;
+  c.use_mouse = c.use_keyboard = false;
+  c.use_gamepad = true;
+  in.initialize(c);
+  src.g.connected = true;
+  src.g.buttons = xna_buttons::A | xna_buttons::DPadLeft;
+  frame(in);
+  CHECK(in.has(InputBase::Accept) && in.has(InputBase::CursorLeft) && in.has(InputBase::CursorLeftClicked));
+  src.g.buttons = 0;
+  src.g.right_trigger = 1.0f;
+  frame(in);
+  CHECK(in.has(InputBase::CursorLeftReleased) && !in.has(InputBase::Next));
+  src.g.right_trigger = 0;
+  frame(in);
+  CHECK(in.has(InputBase::Next));  // shoulder/trigger act on release
+}
+
+TEST(input_touch_gestures) {
+  FakeInput src;
+  InputBase in(src);
+  InputBase::Config c;
+  c.use_mouse = c.use_keyboard = false;
+  c.use_touch = true;
+  in.initialize(c);
+  src.t.active = true;
+  src.t.position = Vector2(200, 200);
+  frame(in);
+  CHECK(in.has(InputBase::AcceptDown));
+  src.t.active = false;
+  frame(in);
+  CHECK(in.has(InputBase::Accept) && in.has(InputBase::AcceptUp));  // tap
+  src.t.active = true;
+  frame(in);
+  src.t.active = false;
+  frame(in);
+  CHECK(in.has(InputBase::DoubleTap));
+  src.t.active = true;  // drag to the right
+  src.t.position = Vector2(100, 300);
+  frame(in, 300);
+  for (int i = 1; i <= 5; ++i) {
+    src.t.position = Vector2(100.0f + i * 40.0f, 300);
+    frame(in);
+  }
+  CHECK(in.has(InputBase::FreeDrag) && in.has(InputBase::HorizontalDrag));
+  src.t.active = false;
+  frame(in);
+  CHECK(in.has(InputBase::DragComplete) && in.has(InputBase::Flick) && in.flick_delta.x > 0);
+}
+
+TEST(input_recorder_dedupes_and_plays_back) {
+  InputRecorder rec;
+  rec.start_recording();
+  for (int i = 0; i < 5; ++i) rec.update(step(10), i < 3 ? 1 : 2, Vector2());
+  CHECK(rec.stream().count() == 2 && rec.stream()[1].ms == 40);
+  rec.play_back();
+  rec.update(step(15), 0, Vector2());
+  CHECK(rec.current_item() && rec.current_item()->action == 2);
+  rec.update(step(30), 0, Vector2());
+  CHECK(!rec.is_active());
+}

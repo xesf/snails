@@ -266,6 +266,19 @@ const KeyboardState& keyboard() { return g_keyboard; }
 const MouseState& mouse() { return g_mouse; }
 const GamePadState& gamepad(u32 i) { return g_pads[i < 4 ? i : 0]; }
 
+void set_mouse_position(i32 x, i32 y) {
+  // Backbuffer pixels -> view points -> window -> screen (Quartz global coordinates: origin top-left).
+  CGFloat scale = g_window.backingScaleFactor;
+  NSPoint in_view = NSMakePoint(x / scale, g_view.bounds.size.height - y / scale);
+  NSPoint in_window = [g_view convertPoint:in_view toView:nil];
+  NSRect on_screen = [g_window convertRectToScreen:NSMakeRect(in_window.x, in_window.y, 0, 0)];
+  CGFloat screen_h = NSScreen.screens.firstObject.frame.size.height;
+  CGWarpMouseCursorPosition(CGPointMake(on_screen.origin.x, screen_h - on_screen.origin.y));
+  CGAssociateMouseAndMouseCursorPosition(true);
+}
+
+bool app_active() { return g_window.isKeyWindow; }
+
 u32 text_input(u32* out, u32 max_count) {
   u32 n = min(max_count, g_text_count);
   memcpy(out, g_text, n * sizeof(u32));

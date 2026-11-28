@@ -52,8 +52,9 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | Graphics: Camera2D, BackgroundLayer, RenderMask, LineBatch | done |
 | SpacePartitioning (Quadtree) | done |
 | Localization (LanguageManager, with the per-input-device text variants) | done |
-| Input (InputBase, devices, gestures, InputRecorder) | next |
-| Audio managers (Sample, Music, SampleManager, MusicManager), UI, Player, BrainGame/BrainSettings | to do |
+| Input: InputBase, Mouse/Keyboard/GamePad/Touch devices, InputRecorder, ControllerRumble | done (touch gestures are recognised by the port; XNA's TouchPanel did it before) |
+| Audio managers (Sample, Music, SampleManager, MusicManager) | next |
+| UI (controls, screens, navigator, transitions), Player (achievements), BrainGame/BrainSettings | to do |
 
 ## Patterns for C# features
 
