@@ -109,3 +109,104 @@ TEST(resources_load_all_content) {
   rm.unload(CACHE_TEMPORARY);
   CHECK(rm.sprite_set("spriteset/acid", CACHE_TEMPORARY) != nullptr);  // reloads after unload
 }
+
+#include "graphics/object2d.h"
+#include "graphics/sprite_animation.h"
+
+static BrainGameTime step(f64 ms) {
+  BrainGameTime t;
+  t.update(TimeSpan::from_ms(ms), TimeSpan::from_ms(ms));
+  return t;
+}
+
+TEST(game_time_milliseconds_component) {
+  BrainGameTime t = step(16.6667);
+  CHECK(t.elapsed_game().milliseconds() == 16);
+  CHECK(fabs(t.elapsed_game().total_ms() - 16.6667) < 1e-9);
+  t.set_multiplier(4);
+  CHECK(t.elapsed_game().milliseconds() == 66);
+  BrainGameTime big = step(1500);
+  CHECK(big.elapsed_game().milliseconds() == 500);  // the component, not the total
+}
+
+TEST(effects_blender_sums_and_removes) {
+  TransformBlender b;
+  b.add(make_ref<LinearMoveEffect>(10.0f, 0.0f), 1);    // +x
+  b.add(make_ref<RotationEffect>(20.0f), 2);
+  b.update(step(16.6667));
+  // LinearMove: speed * Milliseconds(16) / 10 = 16 px; Rotation: 20 * 16 / 100 = 3.2 degrees.
+  CHECK(fabsf(b.position_v2().x - 16.0f) < 1e-4f && fabsf(b.rotation - 3.2f) < 1e-4f);
+  b.delete_effects(EffectType::Rotation);
+  b.update(step(10));
+  CHECK(b.count() == 1 && b.rotation == 0);
+  CHECK(b.find_effect(2) == nullptr && b.contains(1));
+}
+
+struct EndCounter {
+  int n = 0;
+  void on_end(void*) { ++n; }
+};
+
+TEST(color_effect_ends_and_fires_once) {
+  EndCounter counter;
+  Ref<ColorEffect> fx = make_ref<ColorEffect>(Color(0, 0, 0, 0), Color::white(), 0.1f, false);
+  fx->on_end = Delegate<void(void*)>::bind<EndCounter, &EndCounter::on_end>(&counter);
+  TransformBlender b;
+  b.add(fx);
+  for (int i = 0; i < 20; ++i) b.update(step(20));  // 0.1 * 20 / 10 = 0.2 per update -> 5 updates
+  CHECK(counter.n == 1 && fx->ended() && b.count() == 0);  // auto-deleted on end
+  CHECK(fx->color() == Color::white());
+}
+
+TEST(scale_effect_keeps_min_x_quirk) {
+  // Scaling y down below min x clamps to min x (the original compares y with _minX).
+  Ref<ScaleEffect> fx = make_ref<ScaleEffect>(Vector2(2, 1), 1000.0f, Vector2(3, 0.5f), false);
+  fx->update(step(100));
+  CHECK(fx->scale.y == 2.0f);  // clamped to min x (2), not min y (0.5)
+}
+
+struct CountingObject : Object2D {
+  int first = 0, middle = 0, last = 0;
+  void on_first_frame() override { ++first; }
+  void on_middle_frames() override { ++middle; }
+  void on_last_frame() override { ++last; }
+};
+
+TEST(object2d_frame_catch_up_fires_callbacks) {
+  Sprite s;
+  s.fps = 10;  // 100 ms per frame
+  for (int i = 0; i < 4; ++i) {
+    Frame f;
+    f.rect = Rectangle(i * 10, 0, 10, 10);
+    s.frames.push(f);
+  }
+  s.bounding_boxes.push(BoundingSquare(Vector2(), 10, 10));
+  CountingObject o;
+  o.set_sprite(&s);
+  o.update(step(350));  // 3 frames in one update
+  CHECK(o.current_frame == 3 && o.middle == 3 && o.first == 1 && o.last == 0);
+  o.update(step(100));  // wraps: last frame callback, back to 0
+  CHECK(o.current_frame == 0 && o.last == 1);
+  o.set_rotation(-90);
+  CHECK(o.rotation() == 270);
+}
+
+TEST(sprite_animation_queue_sequence) {
+  Sprite s;
+  s.fps = 10;
+  for (int i = 0; i < 2; ++i) {
+    Frame f;
+    f.rect = Rectangle(i * 10, 0, 10, 10);
+    s.frames.push(f);
+  }
+  Ref<SpriteAnimation> a = make_ref<SpriteAnimation>(&s), b = make_ref<SpriteAnimation>(&s);
+  SpriteAnimationQueue q(false, false);
+  q.add_item(a, Vector2(), false, true);
+  q.add_item(b, Vector2(), false, true);
+  q.reset();
+  q.activate();
+  int guard = 0;
+  while (q.active() && guard++ < 100) q.update(step(60));
+  CHECK(!q.active() && guard < 100);
+  CHECK(a->current_frame == 0 && b->current_frame == 0);
+}

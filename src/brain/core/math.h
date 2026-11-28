@@ -36,6 +36,30 @@ struct Vector2 {
 };
 inline Vector2 operator*(f32 s, Vector2 v) { return v * s; }
 
+struct Vector3 {
+  f32 x = 0, y = 0, z = 0;
+  constexpr Vector3() = default;
+  constexpr Vector3(f32 x_, f32 y_, f32 z_) : x(x_), y(y_), z(z_) {}
+  Vector3 operator+(Vector3 o) const { return Vector3(x + o.x, y + o.y, z + o.z); }
+  Vector3 operator-(Vector3 o) const { return Vector3(x - o.x, y - o.y, z - o.z); }
+  Vector3 operator*(f32 s) const { return Vector3(x * s, y * s, z * s); }
+  Vector3& operator+=(Vector3 o) { x += o.x; y += o.y; z += o.z; return *this; }
+  bool operator==(Vector3 o) const { return x == o.x && y == o.y && z == o.z; }
+  f32 length() const { return sqrtf(x * x + y * y + z * z); }
+  // XNA Normalize(): divides by the length (a zero vector becomes NaN).
+  void normalize() { f32 inv = 1.0f / length(); x *= inv; y *= inv; z *= inv; }
+  Vector2 xy() const { return Vector2(x, y); }
+};
+
+struct Vector4 {
+  f32 x = 0, y = 0, z = 0, w = 0;
+  constexpr Vector4() = default;
+  constexpr Vector4(f32 x_, f32 y_, f32 z_, f32 w_) : x(x_), y(y_), z(z_), w(w_) {}
+  Vector4 operator*(Vector4 o) const { return Vector4(x * o.x, y * o.y, z * o.z, w * o.w); }
+  Vector4& operator*=(Vector4 o) { x *= o.x; y *= o.y; z *= o.z; w *= o.w; return *this; }
+  bool operator==(Vector4 o) const { return x == o.x && y == o.y && z == o.z && w == o.w; }
+};
+
 struct Point {
   i32 x = 0, y = 0;
   bool operator==(Point o) const { return x == o.x && y == o.y; }
@@ -75,6 +99,15 @@ struct Color {
   }
   bool operator==(Color o) const { return r == o.r && g == o.g && b == o.b && a == o.a; }
   bool operator!=(Color o) const { return !(*this == o); }
+  // Color.ToVector4() and new Color(Vector4): XNA clamps and rounds half to even.
+  Vector4 to_vector4() const { return Vector4(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f); }
+  static u8 pack_unorm(f32 v) {
+    if (v != v) return 0;
+    f32 s = v * 255.0f;
+    s = s < 0 ? 0 : (s > 255 ? 255 : s);
+    return (u8)nearbyintf(s);
+  }
+  static Color from_vector4(Vector4 v) { return Color(pack_unorm(v.x), pack_unorm(v.y), pack_unorm(v.z), pack_unorm(v.w)); }
   u32 packed_rgba() const { return ((u32)r << 24) | ((u32)g << 16) | ((u32)b << 8) | a; }
 
   static constexpr Color white() { return Color(255, 255, 255, 255); }
@@ -126,6 +159,12 @@ struct Matrix {
       for (int j = 0; j < 4; ++j)
         r.m[i][j] = m[i][0] * b.m[0][j] + m[i][1] * b.m[1][j] + m[i][2] * b.m[2][j] + m[i][3] * b.m[3][j];
     return r;
+  }
+  // Vector3.Transform(v, M)
+  Vector3 transform(Vector3 v) const {
+    return Vector3(v.x * m[0][0] + v.y * m[1][0] + v.z * m[2][0] + m[3][0],
+                   v.x * m[0][1] + v.y * m[1][1] + v.z * m[2][1] + m[3][1],
+                   v.x * m[0][2] + v.y * m[1][2] + v.z * m[2][2] + m[3][2]);
   }
   // Vector2.Transform(v, M)
   Vector2 transform(Vector2 v) const {

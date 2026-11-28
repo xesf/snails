@@ -47,5 +47,19 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | Collision, Mathematics, System.Random | done |
 | Resources: SpriteSet, Sprite, Frame, TextFont, ResourceManager | done (Sample and Music wait for the audio managers) |
 | Graphics: SpriteBatch, SpriteFont, effects, render targets, stencil | done (`gfx/`) |
-| Graphics: Object2D, SpriteAnimation, Camera2D, BackgroundLayer, RenderMask, LineBatch | next |
-| Effects (transform effects), SpacePartitioning, Localization, Input, Audio managers, UI, Player | to do |
+| Graphics: Object2D, SpriteAnimation, SpriteAnimationQueue(Item) | done |
+| Effects: all transform effects, TransformBlender, ExplosionEffect | done |
+| Graphics: Camera2D, BackgroundLayer, RenderMask, LineBatch | next |
+| SpacePartitioning, Localization, Input, Audio managers (Sample, Music), UI, Player, BrainGame/BrainSettings | to do |
+
+## Patterns for C# features
+
+| C# | C++ |
+|---|---|
+| Objects shared by several owners (effects in blenders, animations in queues) | `RefCounted` plus `Ref<T>` / `make_ref<T>()` (`core/ref.h`) |
+| `delegate` field (`OnEnd = this.Method`) | `Delegate<R(Args...)>::bind<T, &T::method>(obj)` (`core/delegate.h`) |
+| `event` (`+=`, `-=`) | `Event<Args...>` (`add`, `remove`, call) |
+| `GetType() == typeof(X)` | a virtual `type()` returning an enum |
+| `TimeSpan` from `GameTime` | `TimeSpan` in ticks (`core/game_time.h`). `total_ms()` is `TotalMilliseconds`; `milliseconds()` is `Milliseconds`, the integer component that several effects use |
+| `BrainGame.Rand`, `BrainGame.Settings` | `services().rand`, `services().settings` (`game_services.h`) |
+| Base constructor calling a virtual `Reset()` | C# dispatches to the derived override and C++ does not. Check that the derived constructor ends in the same state; so far every case does |
