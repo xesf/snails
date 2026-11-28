@@ -90,6 +90,8 @@ void audio_stop();
 const char* user_dir();
 // Directory holding the content packs.
 const char* content_dir();
+// The user's preferred language as a two-letter ISO 639-1 code ("en", "pt", ...).
+const char* preferred_language();
 
 struct Mutex;
 Mutex* mutex_create();

@@ -49,8 +49,11 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | Graphics: SpriteBatch, SpriteFont, effects, render targets, stencil | done (`gfx/`) |
 | Graphics: Object2D, SpriteAnimation, SpriteAnimationQueue(Item) | done |
 | Effects: all transform effects, TransformBlender, ExplosionEffect | done |
-| Graphics: Camera2D, BackgroundLayer, RenderMask, LineBatch | next |
-| SpacePartitioning, Localization, Input, Audio managers (Sample, Music), UI, Player, BrainGame/BrainSettings | to do |
+| Graphics: Camera2D, BackgroundLayer, RenderMask, LineBatch | done |
+| SpacePartitioning (Quadtree) | done |
+| Localization (LanguageManager, with the per-input-device text variants) | done |
+| Input (InputBase, devices, gestures, InputRecorder) | next |
+| Audio managers (Sample, Music, SampleManager, MusicManager), UI, Player, BrainGame/BrainSettings | to do |
 
 ## Patterns for C# features
 

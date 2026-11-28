@@ -268,3 +268,89 @@ TEST(render_mask_limits_drawing) {
   CHECK(out[(1 * 8 + 1) * 4 + 1] == 255 && out[(3 * 8 + 3) * 4 + 1] == 0 && out[(0 * 8 + 0) * 4 + 1] == 0);
   delete mask;
 }
+
+#include "space/quadtree.h"
+
+struct Box : QuadtreeContainable {
+  BoundingSquare bb;
+  int hits = 0;
+  explicit Box(Vector2 p) : bb(p, 10, 10) {}
+  bool should_test_collisions() const override { return true; }
+  bool collides(const QuadtreeContainable& o) const override { return bb.intersects(((const Box&)o).bb); }
+  bool collides(const BoundingSquare& b) const override { return bb.intersects(b); }
+  bool collides(Vector2, Vector2) const override { return false; }
+  bool is_contained(const QuadtreeNode& n) const override { return n.bounding_box.contains(bb); }
+  void on_collide(QuadtreeContainable&, i32) override { ++hits; }
+  bool contains(Vector2 p) const override { return bb.contains(p); }
+};
+
+TEST(quadtree_insert_split_query_move) {
+  Quadtree qt(BoundingSquare(Vector2(0, 0), 1000, 1000), 2, 50, 50, 2);
+  Array<Box*> boxes;
+  for (int i = 0; i < 40; ++i) {
+    Box* b = new Box(Vector2((f32)(i * 23 % 900), (f32)(i * 57 % 900)));
+    boxes.push(b);
+    qt.add_object(b, i % 2);
+  }
+  CHECK(qt.check_integrity());
+  for (Box* b : boxes) CHECK(qt.find(b));
+  // A query returns exactly the brute-force answer for its list.
+  BoundingSquare probe(Vector2(100, 100), 300, 300);
+  Array<QuadtreeContainable*> found;
+  qt.colliding_objects(probe, 0, found);
+  u32 expected = 0;
+  for (int i = 0; i < 40; i += 2) expected += boxes[(u32)i]->bb.intersects(probe);
+  CHECK(found.size() == expected);
+  // Moving an object keeps the tree consistent.
+  boxes[0]->bb = BoundingSquare(Vector2(950, 950), 10, 10);
+  qt.object_moved(boxes[0]);
+  CHECK(qt.check_integrity() && qt.find(boxes[0]));
+  // Overlapping pair in the same list collides.
+  Box* a = new Box(Vector2(500, 20)), *c = new Box(Vector2(505, 25));
+  qt.add_object(a, 1);
+  qt.add_object(c, 1);
+  qt.do_collisions(a, 1);
+  CHECK(a->hits >= 1);
+  qt.remove_object(a);
+  CHECK(!qt.find(a) && a->quadtree == nullptr);
+  for (Box* b : boxes) delete b;
+  delete a;
+  delete c;
+}
+
+#include "localization/language_manager.h"
+
+TEST(localization_strings_and_input_variants) {
+  ContentLibrary lib;
+  if (!lib.load_all(SNAILS_CONTENT_DIR)) {
+    printf("  (skipped: no packs in %s)\n", SNAILS_CONTENT_DIR);
+    return;
+  }
+  SoftDevice dev(8, 8);
+  ResourceManager rm(dev, lib);
+  Services& sv = services();
+  ResourceManager* saved = sv.resources;
+  sv.resources = &rm;
+  sv.current_language = LanguageCode::en;
+  sv.settings.use_mouse = true;
+  sv.settings.use_touch = sv.settings.use_gamepad = false;
+  language_manager::language_changed();
+  CHECK(language_manager::get_string("BTN_BACK") == "Back");
+  CHECK(language_manager::get_string("NO_SUCH_ID") == "NO_SUCH_ID");
+  CHECK(language_manager::get_string("LBL_PRESS_ANY_BUTTON") == "Press mouse button to start");
+  Array<String> lines;
+  language_manager::get_multi_string("BTN_MAIN_MENU", lines);
+  CHECK(lines.size() == 2 && lines[0] == "Main" && lines[1] == "Menu");
+  sv.settings.use_gamepad = true;  // gamepad wins over mouse, as in the original
+  CHECK(language_manager::get_string("LBL_PRESS_ANY_BUTTON") == "Press start");
+  CHECK(language_manager::get_string("MSG_CLOSE_TUTORIAL") == "MSG_CLOSE_TUTORIAL");  // empty variant -> the id
+  sv.current_language = LanguageCode::pt;
+  language_manager::language_changed();
+  CHECK(language_manager::get_string("BTN_BACK") != "Back");
+  CHECK(language_manager::default_system_language("PT") == LanguageCode::pt &&
+        language_manager::default_system_language("ja") == LanguageCode::en);
+  sv.settings.use_gamepad = false;
+  sv.current_language = LanguageCode::en;
+  language_manager::language_changed();
+  sv.resources = saved;
+}

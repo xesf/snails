@@ -9,6 +9,7 @@
 #include <mach/mach_time.h>
 #include <pthread.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -347,6 +348,16 @@ const char* content_dir() {
     else snprintf(g_content_dir, sizeof g_content_dir, "build/content");
   }
   return g_content_dir;
+}
+
+const char* preferred_language() {
+  static char code[3] = {'e', 'n', 0};
+  NSString* lang = [NSLocale preferredLanguages].firstObject;
+  if (lang.length >= 2) {
+    code[0] = (char)tolower([lang characterAtIndex:0]);
+    code[1] = (char)tolower([lang characterAtIndex:1]);
+  }
+  return code;
 }
 
 struct Mutex {
