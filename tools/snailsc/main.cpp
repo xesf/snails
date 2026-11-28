@@ -5,10 +5,12 @@
 //   snailsc build <src-dir> <out-dir>             sources -> .spk packs (verified)
 //   snailsc convert <in> <out>                    between .xdf/.xml (legacy XML), .bdf and .json
 //   snailsc dump <file> [asset-path]              print a data file, or a pack's contents
+//   snailsc xnb-sound <in.xnb> <out.wav>          recover the PCM of a compiled XNA SoundEffect
 
 #include <stdio.h>
 #include <string.h>
 
+#include "codec/audio.h"
 #include "codec/codec.h"
 #include "content/pack.h"
 #include "core/file.h"
@@ -177,6 +179,7 @@ String pack_group(StrView rel) {
           return g;
         }
       if (seg.equals_nocase("Custom")) return String("custom");
+      if (start == 0 && seg == "musics") return String("music");
       start = i + 1;
     }
   }
@@ -195,11 +198,14 @@ int cmd_build(const char* src_dir, const char* out_dir) {
     return 1;
   }
   Array<Group> groups;
-  u32 records = 0, textures = 0, skipped = 0, failed = 0;
+  u32 records = 0, textures = 0, sounds = 0, skipped = 0, failed = 0;
+  f64 min_snr = 1e9;
+  String min_snr_path;
   for (const String& rel : files) {
     bool is_record = rel.view().ends_with(".json") && !has_ext(rel, kEditorOnlyExts, countof(kEditorOnlyExts));
     bool is_texture = rel.view().ends_with(".png");
-    if (!is_record && !is_texture) { ++skipped; continue; }
+    bool is_audio = rel.view().ends_with(".wav");
+    if (!is_record && !is_texture && !is_audio) { ++skipped; continue; }
 
     String src = String::format("%s/%s", src_dir, rel.c_str());
     String err;
@@ -221,6 +227,39 @@ int cmd_build(const char* src_dir, const char* out_dir) {
       }
       type = ASSET_REC1;
       ++records;
+    } else if (is_audio) {
+      Array<u8> bytes;
+      PcmAudio pcm;
+      if (!file_read(src.c_str(), bytes) || !wav_decode(bytes.data(), bytes.size(), pcm, &err) ||
+          pcm.channels == 0 || pcm.channels > QOA_MAX_CHANNELS || pcm.frames() == 0) {
+        BRAIN_LOG_ERROR("%s: %s", rel.c_str(), err.empty() ? "unusable audio" : err.c_str());
+        ++failed;
+        continue;
+      }
+      bool music = rel.view().starts_with("musics/");
+      Array<u8> data;
+      if (music) {
+        qoa_encode(pcm, data);
+        PcmAudio check;
+        if (!qoa_decode(data.data(), data.size(), check, &err) || check.samples.size() != pcm.samples.size()) {
+          BRAIN_LOG_ERROR("%s: QOA round trip failed %s", rel.c_str(), err.c_str());
+          ++failed;
+          continue;
+        }
+        f64 snr = pcm_snr_db(pcm, check);
+        if (snr < min_snr) { min_snr = snr; min_snr_path = rel; }
+      } else {
+        for (i16 smp : pcm.samples) { data.push((u8)smp); data.push((u8)((u16)smp >> 8)); }
+      }
+      u32 frames = pcm.frames();
+      u8 hdr[AUDIO_HEADER_SIZE] = {(u8)pcm.sample_rate, (u8)(pcm.sample_rate >> 8), (u8)(pcm.sample_rate >> 16),
+                                   (u8)(pcm.sample_rate >> 24), (u8)pcm.channels, (u8)(music ? 1 : 0),
+                                   (u8)(music ? AudioCodec::Qoa : AudioCodec::Pcm16), 0,
+                                   (u8)frames, (u8)(frames >> 8), (u8)(frames >> 16), (u8)(frames >> 24)};
+      for (u8 b : hdr) payload.push(b);
+      for (u8 b : data) payload.push(b);
+      type = music ? ASSET_MUS1 : ASSET_SND1;
+      ++sounds;
     } else {
       Array<u8> bytes;
       Image img;
@@ -286,8 +325,9 @@ int cmd_build(const char* src_dir, const char* out_dir) {
       }
     printf("  %-10s %4u assets  %8.1f KB\n", g.name.c_str(), g.writer.count(), bytes.size() / 1024.0);
   }
-  printf("build: %u records, %u textures in %u packs (%u source files not packed)\n", records, textures,
-         groups.size(), skipped);
+  printf("build: %u records, %u textures, %u sounds in %u packs (%u source files not packed)\n", records,
+         textures, sounds, groups.size(), skipped);
+  if (!min_snr_path.empty()) printf("  music: lowest QOA signal-to-noise %.1f dB (%s)\n", min_snr, min_snr_path.c_str());
   return 0;
 }
 
@@ -358,6 +398,13 @@ int cmd_dump_pack(const char* path, const char* asset) {
     if (!rec1_decode(payload.data(), payload.size(), rec, &err)) { BRAIN_LOG_ERROR("%s", err.c_str()); return 1; }
     return print_record(rec);
   }
+  if (e->type == ASSET_SND1 || e->type == ASSET_MUS1) {
+    u32 rate = payload[0] | (payload[1] << 8) | (payload[2] << 16) | ((u32)payload[3] << 24);
+    u32 frames = payload[8] | (payload[9] << 8) | (payload[10] << 16) | ((u32)payload[11] << 24);
+    printf("%s %u Hz, %u channels, %.2f s, %s\n", e->type == ASSET_MUS1 ? "music" : "sound", rate, payload[4],
+           rate ? (f64)frames / rate : 0.0, payload[6] == (u8)AudioCodec::Qoa ? "QOA" : "PCM16");
+    return 0;
+  }
   if (e->type == ASSET_TEX1) {
     printf("texture %ux%u format %u\n", payload[0] | (payload[1] << 8), payload[2] | (payload[3] << 8), payload[4]);
     return 0;
@@ -388,13 +435,78 @@ int cmd_dump(const char* path, const char* asset) {
   return print_record(rec);
 }
 
+// Compiled XNA SoundEffect (.xnb, uncompressed): header, type readers, then
+// u32 formatSize | WAVEFORMATEX | u32 dataSize | PCM data | loop start | loop length | duration.
+int cmd_xnb_sound(const char* in, const char* out) {
+  Array<u8> b;
+  if (!file_read(in, b)) { BRAIN_LOG_ERROR("cannot read %s", in); return 1; }
+  u32 pos = 0;
+  auto need = [&](u32 n) { return pos + n <= b.size(); };
+  auto u32le = [&]() { u32 v = (u32)b[pos] | ((u32)b[pos + 1] << 8) | ((u32)b[pos + 2] << 16) | ((u32)b[pos + 3] << 24); pos += 4; return v; };
+  auto v7 = [&]() { u32 v = 0, sh = 0; while (need(1)) { u8 c = b[pos++]; v |= (u32)(c & 0x7F) << sh; sh += 7; if (!(c & 0x80) || sh > 28) break; } return v; };
+  if (!need(10) || memcmp(b.data(), "XNB", 3) != 0) { BRAIN_LOG_ERROR("%s: not an XNB file", in); return 1; }
+  if (b[5] & 0x80) { BRAIN_LOG_ERROR("%s: compressed XNB files are not supported here", in); return 1; }
+  pos = 10;
+  u32 readers = v7();
+  bool is_sound = false;
+  for (u32 i = 0; i < readers; ++i) {
+    u32 len = v7();
+    if (!need(len + 4)) { BRAIN_LOG_ERROR("%s: truncated", in); return 1; }
+    if (StrView((const char*)b.data() + pos, len).starts_with("Microsoft.Xna.Framework.Content.SoundEffectReader")) is_sound = true;
+    pos += len + 4;
+  }
+  v7();  // shared resources
+  v7();  // reader index of the primary object
+  if (!is_sound || !need(4)) { BRAIN_LOG_ERROR("%s: not a SoundEffect", in); return 1; }
+  u32 fmt_size = u32le();
+  if (fmt_size < 16 || !need(fmt_size + 4)) { BRAIN_LOG_ERROR("%s: bad format block", in); return 1; }
+  const u8* fmt = b.data() + pos;
+  u16 tag = (u16)(fmt[0] | (fmt[1] << 8)), channels = (u16)(fmt[2] | (fmt[3] << 8)), bits = (u16)(fmt[14] | (fmt[15] << 8));
+  u32 rate = (u32)fmt[4] | ((u32)fmt[5] << 8) | ((u32)fmt[6] << 16) | ((u32)fmt[7] << 24);
+  pos += fmt_size;
+  u32 data_size = u32le();
+  if (tag != 1 || bits != 16 || channels == 0 || !need(data_size)) { BRAIN_LOG_ERROR("%s: only 16-bit PCM is supported", in); return 1; }
+  PcmAudio pcm;
+  pcm.sample_rate = rate;
+  pcm.channels = channels;
+  pcm.samples.resize(data_size / 2);
+  for (u32 i = 0; i < pcm.samples.size(); ++i) pcm.samples[i] = (i16)(b[pos + i * 2] | (b[pos + i * 2 + 1] << 8));
+  Array<u8> wav;
+  wav_encode(pcm, wav);
+  if (!write_file(String(out), wav.data(), wav.size())) { BRAIN_LOG_ERROR("cannot write %s", out); return 1; }
+  printf("%s: %u Hz, %u channels, %u frames\n", out, rate, channels, pcm.frames());
+  return 0;
+}
+
+// Encodes a WAV to a standalone .qoa file and decodes it back (for listening tests and for checking
+// the codec against other QOA decoders).
+int cmd_qoa(const char* in, const char* out) {
+  Array<u8> bytes;
+  PcmAudio pcm, back;
+  String err;
+  if (!file_read(in, bytes) || !wav_decode(bytes.data(), bytes.size(), pcm, &err)) {
+    BRAIN_LOG_ERROR("%s: %s", in, err.empty() ? "cannot read" : err.c_str());
+    return 1;
+  }
+  Array<u8> qoa;
+  qoa_encode(pcm, qoa);
+  if (!qoa_decode(qoa.data(), qoa.size(), back, &err)) { BRAIN_LOG_ERROR("%s", err.c_str()); return 1; }
+  if (StrView(out).ends_with(".wav")) wav_encode(back, qoa);  // write the decoded result instead
+  if (!write_file(String(out), qoa.data(), qoa.size())) { BRAIN_LOG_ERROR("cannot write %s", out); return 1; }
+  printf("%s: %u Hz, %u ch, %u frames, SNR %.1f dB\n", out, pcm.sample_rate, pcm.channels, pcm.frames(),
+         pcm_snr_db(pcm, back));
+  return 0;
+}
+
 int usage() {
   fprintf(stderr,
           "usage:\n"
           "  snailsc import-legacy <legacy-dir> <src-dir>\n"
           "  snailsc build <src-dir> <out-dir>\n"
           "  snailsc convert <in.xdf|.bdf|.json> <out.json|.bdf>\n"
-          "  snailsc dump <file|pack.spk> [asset-path]\n");
+          "  snailsc dump <file|pack.spk> [asset-path]\n"
+          "  snailsc xnb-sound <in.xnb> <out.wav>\n"
+          "  snailsc qoa <in.wav> <out.qoa|out.wav>\n");
   return 2;
 }
 
@@ -406,6 +518,8 @@ int main(int argc, char** argv) {
   if (cmd == "import-legacy" && argc == 4) return cmd_import_legacy(argv[2], argv[3]);
   if (cmd == "build" && argc == 4) return cmd_build(argv[2], argv[3]);
   if (cmd == "convert" && argc == 4) return cmd_convert(argv[2], argv[3]);
+  if (cmd == "qoa" && argc == 4) return cmd_qoa(argv[2], argv[3]);
+  if (cmd == "xnb-sound" && argc == 4) return cmd_xnb_sound(argv[2], argv[3]);
   if (cmd == "dump" && (argc == 3 || argc == 4)) return cmd_dump(argv[2], argc == 4 ? argv[3] : nullptr);
   return usage();
 }

@@ -21,6 +21,12 @@
 // TEX1 (a texture):
 //   u16 width | u16 height | u8 format | u8 addressMode | u8 filter | u8 reserved | pixels
 //   format 0 = RGBA8 premultiplied alpha (XNA TextureProcessor default)
+//
+// SND1 (sound effect, loaded whole) and MUS1 (music, decoded while playing):
+//   u32 sampleRate | u8 channels | u8 flags (bit 0: loop) | u8 codec | u8 reserved | u32 frames | data
+//   codec 0 = PCM 16-bit little-endian interleaved, 1 = QOA file.
+//   Sound effects are PCM: QOA smears short transients (clicks, switches) audibly, and all effects
+//   together are under 20 MB. Music is QOA (about 37 dB SNR, a quarter of the PCM size).
 
 #include "core/array.h"
 #include "data/record.h"
@@ -38,6 +44,10 @@ constexpr u32 PACK_TOC_ENTRY_SIZE = 24;
 
 constexpr u32 ASSET_REC1 = fourcc('R', 'E', 'C', '1');
 constexpr u32 ASSET_TEX1 = fourcc('T', 'E', 'X', '1');
+constexpr u32 ASSET_SND1 = fourcc('S', 'N', 'D', '1');
+constexpr u32 ASSET_MUS1 = fourcc('M', 'U', 'S', '1');
+constexpr u32 AUDIO_HEADER_SIZE = 12;
+enum class AudioCodec : u8 { Pcm16 = 0, Qoa = 1 };
 
 enum class PackCodec : u16 { Stored = 0, Lz4 = 1 };
 

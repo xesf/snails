@@ -165,3 +165,46 @@ TEST(pack_round_trip) {
   bytes[bytes.size() - 1] ^= 1;
   CHECK(!r.open(bytes.data(), bytes.size()));  // checksum catches corruption
 }
+
+// --- Audio ---------------------------------------------------------------------------------------
+
+#include <math.h>
+
+#include "codec/audio.h"
+
+static PcmAudio make_tone(u32 rate, u32 channels, u32 frames) {
+  PcmAudio a;
+  a.sample_rate = rate;
+  a.channels = channels;
+  a.samples.resize(frames * channels);
+  for (u32 i = 0; i < frames; ++i)
+    for (u32 c = 0; c < channels; ++c)
+      a.samples[i * channels + c] = (i16)(12000 * sin(i * (0.031 + 0.013 * c)) + 3000 * sin(i * 0.4));
+  return a;
+}
+
+TEST(wav_round_trip) {
+  PcmAudio a = make_tone(22050, 2, 1000);
+  Array<u8> bytes;
+  wav_encode(a, bytes);
+  PcmAudio b;
+  CHECK(wav_decode(bytes.data(), bytes.size(), b));
+  CHECK(b.sample_rate == 22050 && b.channels == 2 && b.frames() == 1000);
+  CHECK(memcmp(a.samples.data(), b.samples.data(), a.samples.size() * 2) == 0);
+}
+
+TEST(qoa_round_trip_quality) {
+  // Not a multiple of the frame (5120) or slice (20) length, to cover the short tails.
+  PcmAudio a = make_tone(44100, 2, 5120 * 2 + 77);
+  Array<u8> q;
+  qoa_encode(a, q);
+  // Size: 8 header + per frame (8 + 16 per channel) + 8 bytes per 20 samples per channel.
+  u32 slices = 256 + 256 + 4;
+  CHECK(q.size() == 8 + 3 * (8 + 32) + slices * 2 * 8);
+  PcmAudio b;
+  String err;
+  CHECK(qoa_decode(q.data(), q.size(), b, &err));
+  CHECK(b.sample_rate == 44100 && b.channels == 2 && b.frames() == a.frames());
+  CHECK(pcm_snr_db(a, b) > 30.0);
+  CHECK(!qoa_decode(q.data(), q.size() - 1, b));  // truncated
+}

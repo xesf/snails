@@ -35,7 +35,15 @@ Value types come from `tools/snailsc/legacy_schema.inc`. It lists the type each 
 tools/scripts/gen_legacy_schema.sh ../SnailsGame/Snails > tools/snailsc/legacy_schema.inc
 ```
 
-Images (`.png`) and shaders (`.fx`) are copied unchanged. Audio and XNA sprite fonts are imported by later steps.
+Images (`.png`) and shaders (`.fx`) are copied unchanged. XNA sprite fonts are imported by a later step.
+
+Audio is converted once to WAV masters, using ffmpeg. This is the only external tool in the pipeline, and the build itself never runs it:
+
+```sh
+tools/scripts/import_audio.sh assets/legacy assets/src ../SnailsGame/Snails/Snails/Content build/tools/snailsc/snailsc
+```
+
+The script recovers files that ffmpeg cannot decode from the original build's compiled `.xnb` (`snailsc xnb-sound`).
 
 ## Building the packs
 
@@ -43,7 +51,7 @@ Images (`.png`) and shaders (`.fx`) are copied unchanged. Audio and XNA sprite f
 build/tools/snailsc/snailsc build assets/src build/content
 ```
 
-This writes one pack per load group: `core.spk`, `themeA.spk` to `themeD.spk` and `custom.spk`. Record JSON becomes `REC1` and PNG becomes `TEX1` (RGBA8 with premultiplied alpha). Payloads are LZ4-compressed. Every record is decoded again and compared, and every pack entry is decompressed once before the build reports success. Editor-only sources (`.fntProj`, `.saSol`) are not packed.
+This writes one pack per load group: `core.spk`, `themeA.spk` to `themeD.spk` and `custom.spk`. Record JSON becomes `REC1`, and PNG becomes `TEX1` (RGBA8 with premultiplied alpha). Sound effects become `SND1` (PCM16), and music becomes `MUS1` (QOA). Payloads are LZ4-compressed. Every record is decoded again and compared, and every pack entry is decompressed once before the build reports success. Editor-only sources (`.fntProj`, `.saSol`) are not packed.
 
 Other commands:
 
@@ -52,6 +60,8 @@ snailsc convert in.xdf|in.bdf|in.json out.json|out.bdf   # for example, inspect 
 snailsc dump file                                         # print any data file as record JSON
 snailsc dump pack.spk [asset/path]                        # list a pack, or print one asset
 snailsc dump image.png                                    # size and CRC-32 of the decoded pixels
+snailsc qoa in.wav out.qoa|out.wav                        # QOA encode (or encode+decode) for listening tests
+snailsc xnb-sound in.xnb out.wav                          # PCM from a compiled XNA SoundEffect
 ```
 
 The game assets (`assets/legacy`, `assets/src`, `tests/data/legacy`, `tests/replays/legacy`) are not GPL. They are ignored by git in this repository and belong in the private asset repository.

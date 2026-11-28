@@ -200,7 +200,7 @@ All structured data moves from XML to **strict JSON (RFC 8259)**:
 | Content | Legacy (XML) | New source | Notes |
 |---|---|---|---|
 | Images | `images/**/*.png` | `images/**/*.png` (unchanged) | PNG stays the artist format. The in-house decoder handles 8-bit palette and RGBA, which covers all 38 atlases |
-| Sound effects, music | `sfx/**/*.mp3`, `musics/*.mp3` (plus ogg copies) | `audio/**/*.wav` (PCM16, 44.1/48 kHz) | One-time conversion from the 2012 mp3 originals, using higher-quality `SnailsRes/Sound/*.wav` masters where they exist. This is the only step that may use an external tool (ffmpeg), and it runs once, not in the build. Per-sound defaults (volume, loop, min retrigger interval) go in `audio/sounds.json` |
+| Sound effects, music | `sfx/**/*.mp3`, `musics/*.mp3` (plus ogg copies) | `sfx/**/*.wav`, `musics/*.wav` (PCM16, original rate and channels) | One-time conversion from the 2012 mp3 originals (`tools/scripts/import_audio.sh`, the only step that uses an external tool, ffmpeg). `sfx/caption-show.mp3` is truncated and is recovered from the original build's `.xnb` instead. The `SnailsRes/Sound` WAVs are earlier drafts (different lengths), not masters. Per-sound defaults (volume, loop, min retrigger interval) will go in `audio/sounds.json` |
 | Shaders | `effects/*.fx` (HLSL ps_2_0) | `shaders/<name>.{metal,glsl,gxp-src}` | Three effects plus the built-in sprite, line and alpha-test shaders |
 | Sprite sets | `spriteset/*.ss` (Sprite Animation Studio XML) | `sprites/*.sprites.json` | `{ "image": "images/acid", "sprites": [ { "id", "fps", "offset": [x,y], "frames": [ { "rect": [l,t,w,h], "ms", "offset", "rotation", "pivot" } ], "collision": [ { "type": "box", "rect": [...] } ] } ] }` |
 | Sprite studio projects | `*.saSol` | `sprites/*.project.json` | Editor-only: tile testers, grids, source-frame lists. Not packed |
@@ -272,8 +272,8 @@ Payloads:       16-byte aligned. codec 0 = stored, 1 = LZ (in-house LZ4-block-co
 | Type | Layout | Notes |
 |---|---|---|
 | `TEX1` | `u16 w, h; u8 format; u8 addressMode; u8 filter; u8 pad; pixels` | `format` 0 = RGBA8 **premultiplied** at build time, matching the XNA TextureProcessor default the blending depends on. Formats reserved for later: BC3 (desktop and Vita DXT5), ASTC/ETC2 (mobile). LZ-compressed in the pack. Largest atlas is 1024x1024 = 4 MB raw |
-| `SND1` | `u32 rate; u8 channels; u8 flags(loop); u16 pad; u32 frames; QOA data` | Sound effects are decoded to PCM16 at load. QOA ("Quite OK Audio") is about 3.2 bits/sample with a 400-LOC codec |
-| `MUS1` | the same, flagged as streamed | Decoded in 20 ms slices on the audio thread. About 30 MB for all 5 tracks |
+| `SND1` | `u32 rate; u8 channels; u8 flags(loop); u8 codec; u8 pad; u32 frames; data` | Sound effects are **PCM16** (codec 0), like the original XNA build. QOA smeared short transients audibly (a third of the effects measured under 25 dB SNR), and all 101 effects are only 19.8 MB as PCM |
+| `MUS1` | the same, codec 1 = QOA | Music is QOA ("Quite OK Audio", about 3.2 bits/sample, in-house codec checked bit-exact against ffmpeg's decoder), decoded while playing. 7.8 MB for all 5 tracks, 30 dB or better |
 | `FNT1` | glyph table (`u32 codepoint -> rect, spacing, after`), line metrics, texture id | Covers the TextFont and the pre-baked sprite fonts |
 | `SPR1` | sprite table → frame arrays (`rect, ms, offset, rotation, pivot`), collision zones, texture id | |
 | `REC1` | generic typed record tree (see below) | Stages, catalogue, settings, UI, flow, tutorials, achievements, levels |
@@ -421,7 +421,7 @@ Phases 2-4 are on the critical path. Phase 1 can run alongside phase 2. Phase 7 
 | 3 | Presentation mode | **HD whenever possible** | Use HD (1280x720 virtual) on every target, the Vita included (0.75 scale). LD is a fallback only for displays below 480 lines, or where the HD layout fails a readability check. LD and LDW layouts are still imported (section 2) but are not the default anywhere in the first wave. Vita performance work (tile culling, atlas memory) assumes HD |
 | 4 | Aspect ratio | **Extend the view** | Gameplay shows more of the stage on wider and taller screens, and the HUD anchors to the screen edges. Where a stage is smaller than the view, the area outside the board is filled with the theme's back layers, and per-stage `"view": { "maxExtent": [w,h] }` in `stage.json` clamps it. Menus get edge-anchored layout through the presentation overrides, with pillarbox or letterbox only as a per-screen fallback. The camera clamp (`InGameCamera`, `MaxZoomOut`) changes from fixed 16:9 to viewport-relative |
 | 5 | Fixed timestep | **Accepted**: 120 Hz fixed tick, fast-forward as 4 ticks per tick | Trace parity measures the drift. Medal times are retuned in data if a stage drifts |
-| 6 | Audio masters | **Accepted**: mp3 → WAV → QOA, preferring the `SnailsRes` WAV masters | |
+| 6 | Audio masters | **Accepted, revised during phase 1**: mp3 → WAV masters. Music becomes QOA; sound effects stay PCM16 | The `SnailsRes` WAVs turned out to be earlier drafts (5 of 12 names match, with different lengths), so the 2012 mp3 files are the masters. QOA was too noisy on short effects, so effects are stored as PCM (19.8 MB in total) |
 | 7 | SnailsFree | **Accepted**: merge the engine features (hints, `LiquidTap.SingleWay`, `FadeInOutBox.AutoFade`, bubble-sound fix). Keep the 36 Free stages as an optional theme pack and decide on that content later | The hints system becomes part of `stage.json` and the Stage Editor |
 | 8 | Asset baseline | **Accepted**: `import-legacy` takes the Steam `achievements.xdf` and tips and the iOS layouts from their repos | |
 | 9 | Steam app | **Accepted**: update app 353260 in place, with save import for existing players | |

@@ -19,3 +19,4 @@ target_sources(brain PRIVATE
   content/rec1.cpp
   content/pack.cpp
 )
+target_sources(brain PRIVATE codec/wav.cpp codec/qoa.cpp)
