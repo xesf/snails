@@ -40,6 +40,7 @@ class Array {
   T& operator[](u32 i) { BRAIN_ASSERT(i < size_); return data_[i]; }
   const T& operator[](u32 i) const { BRAIN_ASSERT(i < size_); return data_[i]; }
   T& back() { BRAIN_ASSERT(size_ > 0); return data_[size_ - 1]; }
+  const T& back() const { BRAIN_ASSERT(size_ > 0); return data_[size_ - 1]; }
   T* begin() { return data_; }
   T* end() { return data_ + size_; }
   const T* begin() const { return data_; }
