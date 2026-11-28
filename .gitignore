@@ -1,0 +1,13 @@
+/build*/
+/out/
+.DS_Store
+compile_commands.json
+.cache/
+
+# Game assets are not GPL (see docs/PLAN.md 5.4). They live in a private asset repo,
+# never in a public remote. Remove these lines only in the private asset repository.
+/assets/legacy/
+/assets/legacy-editor/
+/assets/src/
+/tests/replays/legacy/
+/tests/data/legacy/
