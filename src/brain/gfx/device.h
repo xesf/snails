@@ -55,6 +55,7 @@ class GfxDevice {
   // Textures: RGBA8 premultiplied, uploaded once (pixels may be null for render targets).
   virtual TextureId create_texture(u32 width, u32 height, const u8* rgba) = 0;
   virtual TextureId create_render_target(u32 width, u32 height, bool with_stencil) = 0;
+  virtual void update_texture(TextureId id, const u8* rgba) = 0;  // whole texture
   virtual void destroy_texture(TextureId id) = 0;
   virtual void texture_size(TextureId id, u32& width, u32& height) const = 0;
 
@@ -67,7 +68,9 @@ class GfxDevice {
   virtual void clear(Color color, bool clear_color, bool clear_stencil, u8 stencil_value) = 0;
   virtual void draw(const DrawState& state, const Vertex* vertices, u32 vertex_count, const u16* indices,
                     u32 index_count) = 0;
-  virtual void draw_lines(const Vertex* vertices, u32 vertex_count) = 0;  // pairs, untextured
+  // Line list (vertex pairs), untextured, colour treated as premultiplied, blended with AlphaBlend
+  // (XNA LineBatch: VertexPositionColor through BasicEffect).
+  virtual void draw_lines(const Vertex* vertices, u32 vertex_count) = 0;
   virtual void end_frame() = 0;  // presents the backbuffer (backends with a window)
 
   // Reads back the current target as RGBA8 (tests, screenshots).

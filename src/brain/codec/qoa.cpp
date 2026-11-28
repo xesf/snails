@@ -14,7 +14,6 @@ namespace brain {
 namespace {
 
 constexpr u32 SLICE_LEN = 20;
-constexpr u32 SLICES_PER_FRAME = 256;
 constexpr u32 LMS_LEN = 4;
 
 const i32 kQuantTab[17] = {7, 7, 7, 5, 5, 3, 3, 1, 0, 0, 2, 2, 4, 4, 6, 6, 6};  // index: clamp(r, -8, 8) + 8
@@ -143,59 +142,78 @@ void qoa_encode(const PcmAudio& in, Array<u8>& out) {
   }
 }
 
-bool qoa_decode(const u8* d, u32 size, PcmAudio& out, String* error) {
+bool QoaReader::open(const u8* d, u32 size, String* error) {
   init_tables();
-  auto fail = [error](const char* m) { if (error) *error = m; return false; };
-  if (size < 8 || get_be(d, 4) != 0x716f6166) return fail("not a QOA file");
-  u32 total = (u32)get_be(d + 4, 4);
-  if (total == 0) return fail("streaming QOA (unknown length) is not supported");
-  out.samples.clear();
-  out.channels = 0;
-  u32 pos = 8, done = 0;
-  while (done < total) {
-    if (pos + 8 > size) return fail("truncated QOA frame header");
-    u32 ch = d[pos], rate = (u32)get_be(d + pos + 1, 3), fs = (u32)get_be(d + pos + 4, 2);
-    u32 frame_size = (u32)get_be(d + pos + 6, 2);
-    if (ch == 0 || ch > QOA_MAX_CHANNELS || fs == 0 || fs > QOA_FRAME_SAMPLES) return fail("bad QOA frame header");
-    if (out.channels == 0) {
-      out.channels = ch;
-      out.sample_rate = rate;
-      out.samples.reserve(total * ch);
-    } else if (ch != out.channels || rate != out.sample_rate) {
-      return fail("QOA channel count or rate changes between frames");
-    }
-    u32 slices = (fs + SLICE_LEN - 1) / SLICE_LEN;
-    if (frame_size != 8 + LMS_LEN * 4 * ch + 8 * slices * ch || pos + frame_size > size || slices > SLICES_PER_FRAME)
-      return fail("bad QOA frame size");
-    const u8* p = d + pos + 8;
-    Lms lms[QOA_MAX_CHANNELS];
+  data_ = d;
+  size_ = size;
+  failed_ = false;
+  rewind();
+  auto fail = [&](const char* m) { if (error) *error = m; failed_ = true; return false; };
+  if (size < 16 || get_be(d, 4) != 0x716f6166) return fail("not a QOA file");
+  total_ = (u32)get_be(d + 4, 4);
+  if (total_ == 0) return fail("streaming QOA (unknown length) is not supported");
+  channels_ = d[8];
+  rate_ = (u32)get_be(d + 9, 3);
+  if (channels_ == 0 || channels_ > QOA_MAX_CHANNELS || rate_ == 0) return fail("bad QOA frame header");
+  return true;
+}
+
+u32 QoaReader::read_frame(i16* out) {
+  if (failed_ || done_ >= total_) return 0;
+  const u8* d = data_;
+  if (pos_ + 8 > size_) { failed_ = true; return 0; }
+  u32 ch = d[pos_], rate = (u32)get_be(d + pos_ + 1, 3), fs = (u32)get_be(d + pos_ + 4, 2);
+  u32 frame_size = (u32)get_be(d + pos_ + 6, 2);
+  u32 slices = (fs + SLICE_LEN - 1) / SLICE_LEN;
+  if (ch != channels_ || rate != rate_ || fs == 0 || fs > QOA_FRAME_SAMPLES || fs > total_ - done_ ||
+      frame_size != 8 + LMS_LEN * 4 * ch + 8 * slices * ch || pos_ + frame_size > size_) {
+    failed_ = true;
+    return 0;
+  }
+  const u8* p = d + pos_ + 8;
+  Lms lms[QOA_MAX_CHANNELS];
+  for (u32 c = 0; c < ch; ++c) {
+    for (u32 i = 0; i < LMS_LEN; ++i) lms[c].history[i] = (i16)get_be(p + i * 2, 2);
+    for (u32 i = 0; i < LMS_LEN; ++i) lms[c].weights[i] = (i16)get_be(p + 8 + i * 2, 2);
+    p += 16;
+  }
+  for (u32 s0 = 0; s0 < fs; s0 += SLICE_LEN) {
+    u32 slen = min(SLICE_LEN, fs - s0);
     for (u32 c = 0; c < ch; ++c) {
-      for (u32 i = 0; i < LMS_LEN; ++i) lms[c].history[i] = (i16)get_be(p + i * 2, 2);
-      for (u32 i = 0; i < LMS_LEN; ++i) lms[c].weights[i] = (i16)get_be(p + 8 + i * 2, 2);
-      p += 16;
-    }
-    u32 base = out.samples.size();
-    out.samples.resize(base + fs * ch);
-    for (u32 s0 = 0; s0 < fs; s0 += SLICE_LEN) {
-      u32 slen = min(SLICE_LEN, fs - s0);
-      for (u32 c = 0; c < ch; ++c) {
-        u64 slice = get_be(p, 8);
-        p += 8;
-        i32 sf = (i32)(slice >> 60);
-        for (u32 i = 0; i < slen; ++i) {
-          i32 q = (i32)((slice >> 57) & 7);
-          slice <<= 3;
-          i32 deq = g_dequant[sf][q];
-          i32 rec = clamp_s16(lms[c].predict() + deq);
-          lms[c].update(rec, deq);
-          out.samples[base + (s0 + i) * ch + c] = (i16)rec;
-        }
+      u64 slice = get_be(p, 8);
+      p += 8;
+      i32 sf = (i32)(slice >> 60);
+      for (u32 i = 0; i < slen; ++i) {
+        i32 q = (i32)((slice >> 57) & 7);
+        slice <<= 3;
+        i32 deq = g_dequant[sf][q];
+        i32 rec = clamp_s16(lms[c].predict() + deq);
+        lms[c].update(rec, deq);
+        out[(s0 + i) * ch + c] = (i16)rec;
       }
     }
-    pos += frame_size;
-    done += fs;
   }
-  if (done != total) return fail("QOA sample count mismatch");
+  pos_ += frame_size;
+  done_ += fs;
+  return fs;
+}
+
+bool qoa_decode(const u8* d, u32 size, PcmAudio& out, String* error) {
+  QoaReader r;
+  if (!r.open(d, size, error)) return false;
+  out.channels = r.channels();
+  out.sample_rate = r.sample_rate();
+  out.samples.resize(r.total_frames() * r.channels());
+  u32 done = 0;
+  while (done < r.total_frames()) {
+    u32 n = r.read_frame(out.samples.data() + done * r.channels());
+    if (n == 0) break;
+    done += n;
+  }
+  if (done != r.total_frames()) {
+    if (error) *error = r.failed() ? "corrupt QOA frame" : "QOA sample count mismatch";
+    return false;
+  }
   return true;
 }
 

@@ -15,7 +15,22 @@ Port Snails from C# on XNA/FNA to native C++ with no third-party dependencies, s
 
 Moved to later phases: dedicated source formats for sprites, fonts and UI screens arrive with their editors (phase 7); until then they are record JSON. `verify` checks that `levels.xdf` agrees with the stage files (it does). The build does not compute those fields yet.
 
-Next: phase 2 (macOS platform layer, software and Metal renderers, audio mixer, input).
+**Phase 2 (engine core) is in progress.** Done so far:
+
+- XNA math and the graphics device interface.
+- The software reference renderer, with exact tests and a golden image.
+- `SpriteBatch` and `SpriteFont` with XNA 4 semantics.
+- The macOS platform layer: Cocoa window, keyboard, mouse and GameController input, CoreAudio, paths.
+- The Metal backend. It matches the software renderer within filtering precision (`make compare`).
+- The audio mixer, with streamed QOA music.
+- `snails-viewer`, which draws real pack content.
+- A top-level `Makefile`.
+
+Still to do in phase 2:
+
+- The effects: blur, gray blur and water shaders.
+- The C# reference harness for pixel parity with the original. It needs mono, or another way to run the FNA build.
+- Verifying the original's `TextFont` bitmap-font drawing. It arrives with the BrainEngine port in phase 3.
 
 ## 1. What we are porting
 

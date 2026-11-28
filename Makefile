@@ -1,0 +1,112 @@
+# Snails native port: convenience targets around CMake and snailsc. `make help` lists them.
+#
+# Variables (override on the command line, e.g. `make BUILD_TYPE=Release`):
+#   BUILD_TYPE  Debug or Release (default Debug)
+#   BUILD_DIR   build directory (default build, or build-release for Release)
+#   ORIGINAL    compiled content of the original game, used once by `make import`
+#               (sprite fonts and the one sound that only exists compiled)
+
+BUILD_TYPE ?= Debug
+ifeq ($(BUILD_TYPE),Release)
+BUILD_DIR ?= build-release
+else
+BUILD_DIR ?= build
+endif
+ORIGINAL   ?= ../SnailsGame/Snails/Snails/Content
+LEGACY     := assets/legacy
+SRC        := assets/src
+CONTENT    := $(BUILD_DIR)/content
+SNAILSC    := $(BUILD_DIR)/tools/snailsc/snailsc
+VIEWER     := $(BUILD_DIR)/apps/snails-viewer
+JOBS       ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
+
+GENERATOR := $(shell command -v ninja >/dev/null 2>&1 && echo "-G Ninja")
+
+.PHONY: all build configure test unit content import verify packs run run-soft compare golden \
+        release clean distclean help
+
+all: build
+
+help:
+	@echo "Build"
+	@echo "  make [build]        configure and build everything ($(BUILD_TYPE), in $(BUILD_DIR))"
+	@echo "  make release        optimized build in build-release"
+	@echo "  make test           build, then run all tests (unit + content tests when assets exist)"
+	@echo "  make unit           build, then run only the unit tests"
+	@echo "Content"
+	@echo "  make import         one-time: assets/legacy -> assets/src (refuses if assets/src exists; FORCE=1)"
+	@echo "  make verify         integrity checks on assets/src"
+	@echo "  make packs          assets/src -> $(CONTENT)/*.spk"
+	@echo "  make content        verify + packs"
+	@echo "Run"
+	@echo "  make run            viewer with the Metal renderer"
+	@echo "  make run-soft       viewer with the software renderer"
+	@echo "  make compare        render one frame with both renderers and diff them"
+	@echo "  make golden         rewrite tests/golden after an intended rendering change"
+	@echo "Clean"
+	@echo "  make clean          remove build outputs (keeps the configured build directory)"
+	@echo "  make distclean      remove $(BUILD_DIR) entirely"
+
+$(BUILD_DIR)/CMakeCache.txt:
+	cmake -S . -B $(BUILD_DIR) $(GENERATOR) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
+
+configure: $(BUILD_DIR)/CMakeCache.txt
+
+build: configure
+	cmake --build $(BUILD_DIR) --parallel $(JOBS)
+
+release:
+	$(MAKE) build BUILD_TYPE=Release
+
+test: build
+	ctest --test-dir $(BUILD_DIR) --output-on-failure
+
+unit: build
+	$(BUILD_DIR)/tests/snails_tests
+
+# --- Content -------------------------------------------------------------------------------------
+
+import: build
+	@if [ -d "$(SRC)" ] && [ -z "$(FORCE)" ]; then \
+	  echo "$(SRC) already exists and may hold edits; run 'make import FORCE=1' to rebuild it from $(LEGACY)"; \
+	  exit 1; fi
+	@test -d "$(LEGACY)" || { echo "$(LEGACY) is missing (see docs/ASSETS.md)"; exit 1; }
+	rm -rf $(SRC)
+	$(SNAILSC) import-legacy $(LEGACY) $(SRC)
+	tools/scripts/import_audio.sh $(LEGACY) $(SRC) $(ORIGINAL) $(SNAILSC)
+	$(SNAILSC) import-fonts $(ORIGINAL)/fonts $(SRC)
+
+verify: build
+	$(SNAILSC) verify $(SRC)
+
+packs: build
+	$(SNAILSC) build $(SRC) $(CONTENT)
+
+content: verify packs
+
+# --- Run -----------------------------------------------------------------------------------------
+
+$(CONTENT)/core.spk:
+	$(MAKE) packs
+
+run: build $(CONTENT)/core.spk
+	SNAILS_CONTENT=$(CONTENT) $(VIEWER)
+
+run-soft: build $(CONTENT)/core.spk
+	SNAILS_CONTENT=$(CONTENT) $(VIEWER) --soft
+
+compare: build $(CONTENT)/core.spk
+	SNAILS_CONTENT=$(CONTENT) $(VIEWER) --compare $(BUILD_DIR)/compare
+
+golden: build
+	SNAILS_UPDATE_GOLDEN=1 $(BUILD_DIR)/tests/snails_tests golden
+	@echo "Check the images in tests/golden before committing them."
+
+# --- Clean ---------------------------------------------------------------------------------------
+
+clean:
+	@if [ -f $(BUILD_DIR)/CMakeCache.txt ]; then cmake --build $(BUILD_DIR) --target clean; fi
+	rm -rf $(CONTENT) $(BUILD_DIR)/compare $(BUILD_DIR)/import-test $(BUILD_DIR)/packs-test
+
+distclean:
+	rm -rf $(BUILD_DIR)

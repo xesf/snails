@@ -23,6 +23,8 @@ endif()
 
 add_subdirectory(src/brain)
 add_subdirectory(src/game)
+add_subdirectory(src/platform)
+add_subdirectory(apps)
 
 if(SNAILS_BUILD_TOOLS)
   add_subdirectory(tools/snailsc)

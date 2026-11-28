@@ -1,6 +1,15 @@
 # Building
 
-Requirements: CMake 3.20 or later, a C++17 compiler (Apple clang, GCC or Clang), and Ninja (optional).
+Requirements: CMake 3.20 or later, a C++17 compiler (Apple clang, GCC or Clang), and Ninja (optional). On macOS, the Xcode command line tools provide the Metal, Cocoa, GameController and CoreAudio frameworks.
+
+```sh
+make            # configure and build (Debug, in build/)
+make test       # all tests
+make run        # the viewer: real content through SpriteBatch, Metal renderer
+make help       # every target
+```
+
+The Makefile wraps CMake:
 
 ```sh
 cmake -S . -B build -G Ninja
@@ -16,6 +25,10 @@ ctest --test-dir build --output-on-failure
 | `src/brain/data` | XML reader, JSON reader and writer, record tree (port of `DataFileRecord`), legacy `.bdf` reader and writer |
 | `src/brain/codec` | CRC-32, LZ4 block format, DEFLATE/zlib decoder, PNG decoder |
 | `src/brain/content` | Runtime formats: `.spk` packs, `REC1` records, `TEX1` textures (see `content/formats.h`) |
+| `src/brain/gfx` | Graphics device interface, software reference renderer, `SpriteBatch`, `SpriteFont` (XNA semantics) |
+| `src/brain/audio` | Mixer: PCM voices with volume, pitch and pan, plus streamed QOA music (replaces SoundEffect and MediaPlayer) |
+| `src/platform` | Platform layer (`platform.h`); `macos/` has Cocoa, Metal, GameController and CoreAudio |
+| `apps/viewer` | `snails-viewer`, the phase 2 test bed |
 | `tools/snailsc` | Content compiler |
 | `tests` | Unit tests (`snails_tests [filter]`) and the legacy import test |
 
@@ -59,7 +72,7 @@ The script recovers files that ffmpeg cannot decode from the original build's co
 
 ## The whole pipeline
 
-From an empty `assets/src`:
+`make import` (once, from `assets/legacy`) and `make content` (verify, then build the packs) run these steps. By hand, from an empty `assets/src`:
 
 ```sh
 S=build/tools/snailsc/snailsc
@@ -93,3 +106,8 @@ snailsc xnb-compare tex.xnb source.png                    # compiled texture vs 
 ```
 
 The game assets (`assets/legacy`, `assets/src`, `tests/data/legacy`, `tests/replays/legacy`) are not GPL. They are ignored by git in this repository and belong in the private asset repository.
+
+## Renderer checks
+
+- `make test` includes exact software-renderer tests and a golden image (`tests/golden/scene.png`). After an intended rendering change, run `make golden` and check the new image.
+- `make compare` draws one viewer frame with the software renderer and with Metal, then writes `soft.png`, `metal.png` and `diff.png` to `build/compare`. It passes when at most 0.05% of pixels differ by more than 2. There are two expected sources of difference: texture filtering precision (±1) and coverage ties on sprite edges that sit exactly on half-pixel positions.

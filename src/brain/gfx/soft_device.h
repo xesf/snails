@@ -12,6 +12,7 @@ class SoftDevice final : public GfxDevice {
 
   TextureId create_texture(u32 width, u32 height, const u8* rgba) override;
   TextureId create_render_target(u32 width, u32 height, bool with_stencil) override;
+  void update_texture(TextureId id, const u8* rgba) override;
   void destroy_texture(TextureId id) override;
   void texture_size(TextureId id, u32& width, u32& height) const override;
 

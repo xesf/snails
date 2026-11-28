@@ -99,6 +99,11 @@ TextureId SoftDevice::create_render_target(u32 w, u32 h, bool with_stencil) {
   return id;
 }
 
+void SoftDevice::update_texture(TextureId id, const u8* rgba) {
+  if (id == BACKBUFFER || id >= textures_.size() || !textures_[id].used) return;
+  memcpy(textures_[id].rgba.data(), rgba, textures_[id].rgba.size());
+}
+
 void SoftDevice::destroy_texture(TextureId id) {
   if (id == BACKBUFFER || id >= textures_.size()) return;
   textures_[id] = Surface();
@@ -251,10 +256,10 @@ void SoftDevice::draw_lines(const Vertex* v, u32 n) {
         continue;
       if (scissor_on_ && !scissor_.contains(x, y)) continue;
       u8* d = &dst.rgba[((u32)y * dst.width + (u32)x) * 4];
-      f32 k2 = 1.0f - c.a;  // AlphaBlend with premultiplied colour
-      d[0] = to_u8(c.r * c.a + d[0] / 255.0f * k2);
-      d[1] = to_u8(c.g * c.a + d[1] / 255.0f * k2);
-      d[2] = to_u8(c.b * c.a + d[2] / 255.0f * k2);
+      f32 k2 = 1.0f - c.a;  // AlphaBlend; the vertex colour is used as premultiplied, as in XNA
+      d[0] = to_u8(c.r + d[0] / 255.0f * k2);
+      d[1] = to_u8(c.g + d[1] / 255.0f * k2);
+      d[2] = to_u8(c.b + d[2] / 255.0f * k2);
       d[3] = to_u8(c.a + d[3] / 255.0f * k2);
     }
   }
