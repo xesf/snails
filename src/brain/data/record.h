@@ -66,6 +66,10 @@ class Record {
   Field& add(StrView field_name, FieldValue v);
   Record& add_child(StrView child_name);
   const Record* child(StrView child_name) const;  // first child with that name
+  // DataFileRecord.SelectRecords: children matching a path of names separated by '\\' or '/'
+  // ("Frames\\Frame" = every Frame child of every Frames child), in document order.
+  void select(StrView path, Array<const Record*>& out) const;
+  const Record* select_first(StrView path) const;
 
   // GetFieldValue<T>(name, default). ok (optional) is false when the field exists but cannot be
   // converted; the C# code threw in that case.

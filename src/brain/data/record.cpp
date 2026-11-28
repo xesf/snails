@@ -34,6 +34,29 @@ const Record* Record::child(StrView n) const {
   return nullptr;
 }
 
+static void select_rec(const Record& r, StrView path, Array<const Record*>& out) {
+  u32 sep = 0;
+  while (sep < path.len && path[sep] != '\\' && path[sep] != '/') ++sep;
+  StrView head = path.sub(0, sep);
+  StrView rest = sep < path.len ? path.sub(sep + 1) : StrView();
+  for (const Record& c : r.children) {
+    if (c.name != head) continue;
+    if (rest.empty()) out.push(&c);
+    else select_rec(c, rest, out);
+  }
+}
+
+void Record::select(StrView path, Array<const Record*>& out) const {
+  out.clear();
+  select_rec(*this, path, out);
+}
+
+const Record* Record::select_first(StrView path) const {
+  Array<const Record*> found;
+  select(path, found);
+  return found.empty() ? nullptr : found[0];
+}
+
 // GetFieldValue<T>(name, default): a missing field gives the default; a null value gives default(T).
 #define RECORD_GETTER(Ret, method, conv, zero)                                     \
   Ret Record::method(StrView n, Ret def, bool* ok) const {                         \
