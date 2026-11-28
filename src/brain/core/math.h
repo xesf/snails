@@ -1,6 +1,5 @@
 #pragma once
 // XNA-compatible math types. Semantics follow Microsoft.Xna.Framework so ported code behaves the same.
-// Matrix and the rest of the transform helpers arrive with SpriteBatch (phase 2).
 
 #include <math.h>
 #include "core/types.h"
@@ -81,6 +80,57 @@ struct Color {
   static constexpr Color white() { return Color(255, 255, 255, 255); }
   static constexpr Color black() { return Color(0, 0, 0, 255); }
   static constexpr Color transparent() { return Color(0, 0, 0, 0); }
+};
+
+// XNA Matrix: row-major, row vectors (v' = v * M), so A * B applies A first.
+struct Matrix {
+  f32 m[4][4];  // m[row][col]; m[3][0..2] is the translation
+
+  static Matrix identity() {
+    Matrix r;
+    for (int i = 0; i < 4; ++i)
+      for (int j = 0; j < 4; ++j) r.m[i][j] = i == j ? 1.0f : 0.0f;
+    return r;
+  }
+  static Matrix translation(f32 x, f32 y, f32 z = 0) {
+    Matrix r = identity();
+    r.m[3][0] = x; r.m[3][1] = y; r.m[3][2] = z;
+    return r;
+  }
+  static Matrix scale(f32 x, f32 y, f32 z = 1) {
+    Matrix r = identity();
+    r.m[0][0] = x; r.m[1][1] = y; r.m[2][2] = z;
+    return r;
+  }
+  static Matrix rotation_z(f32 radians) {
+    Matrix r = identity();
+    f32 c = cosf(radians), s = sinf(radians);
+    r.m[0][0] = c; r.m[0][1] = s;
+    r.m[1][0] = -s; r.m[1][1] = c;
+    return r;
+  }
+  // Matrix.CreateOrthographicOffCenter (D3D clip space: z in [0, 1]).
+  static Matrix orthographic_off_center(f32 left, f32 right, f32 bottom, f32 top, f32 znear, f32 zfar) {
+    Matrix r = identity();
+    r.m[0][0] = 2.0f / (right - left);
+    r.m[1][1] = 2.0f / (top - bottom);
+    r.m[2][2] = 1.0f / (znear - zfar);
+    r.m[3][0] = (left + right) / (left - right);
+    r.m[3][1] = (top + bottom) / (bottom - top);
+    r.m[3][2] = znear / (znear - zfar);
+    return r;
+  }
+  Matrix operator*(const Matrix& b) const {
+    Matrix r;
+    for (int i = 0; i < 4; ++i)
+      for (int j = 0; j < 4; ++j)
+        r.m[i][j] = m[i][0] * b.m[0][j] + m[i][1] * b.m[1][j] + m[i][2] * b.m[2][j] + m[i][3] * b.m[3][j];
+    return r;
+  }
+  // Vector2.Transform(v, M)
+  Vector2 transform(Vector2 v) const {
+    return Vector2(v.x * m[0][0] + v.y * m[1][0] + m[3][0], v.x * m[0][1] + v.y * m[1][1] + m[3][1]);
+  }
 };
 
 namespace math_helper {

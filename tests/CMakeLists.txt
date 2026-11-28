@@ -1,4 +1,4 @@
-add_executable(snails_tests test_main.cpp test_core.cpp test_data.cpp test_codec.cpp test_schemas.cpp)
+add_executable(snails_tests test_main.cpp test_core.cpp test_data.cpp test_codec.cpp test_schemas.cpp test_gfx.cpp)
 target_link_libraries(snails_tests PRIVATE snails_game_data)
 target_include_directories(snails_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(snails_tests PRIVATE SNAILS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

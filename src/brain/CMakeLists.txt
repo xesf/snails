@@ -20,3 +20,4 @@ target_sources(brain PRIVATE
   content/pack.cpp
 )
 target_sources(brain PRIVATE codec/wav.cpp codec/qoa.cpp)
+target_sources(brain PRIVATE gfx/soft_device.cpp gfx/sprite_batch.cpp gfx/sprite_font.cpp)
