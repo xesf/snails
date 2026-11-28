@@ -22,6 +22,7 @@
 #include "gfx/soft_device.h"
 #include "gfx/sprite_batch.h"
 #include "gfx/sprite_font.h"
+#include "resources/resource_manager.h"
 #include "platform.h"
 
 using namespace brain;
@@ -45,6 +46,8 @@ struct Assets {
   SpriteFont font_title, font_body, font_fps;
   SpriteAnim snail_walk, shell;
   Array<TextureId> layers;
+  ResourceManager* rm = nullptr;
+  TextFont* big = nullptr;
   GaussianBlur blur;
   WaterShade water;
   bool effects_ready = false;
@@ -98,6 +101,8 @@ struct Assets {
   void load(GfxDevice* d, const ContentLibrary* l, int theme) {
     dev = d;
     lib = l;
+    rm = new ResourceManager(*d, *l);
+    big = rm->text_font("fonts/main-font-big");
     font("fonts/footerMessage", font_title);
     font("fonts/contactInfo", font_body);
     font("fonts/fps", font_fps);
@@ -117,7 +122,7 @@ Rectangle letterbox(u32 w, u32 h) {
   return Rectangle(0, (i32)(h - vh) / 2, (i32)w, (i32)vh);
 }
 
-struct Frame {
+struct SceneFrame {
   f64 time = 0;
   f32 fps = 0;
   Vector2 cursor{640, 360};
@@ -126,7 +131,7 @@ struct Frame {
 };
 
 // `target` is the render target the scene goes to (the effects render elsewhere, then return to it).
-void draw_scene(Assets& a, SpriteBatch& sb, const Frame& f, TextureId target = BACKBUFFER) {
+void draw_scene(Assets& a, SpriteBatch& sb, const SceneFrame& f, TextureId target = BACKBUFFER) {
   GfxDevice& dev = *a.dev;
   // The original effects: a gray Gaussian blur (as behind the pause menu) and the water waves.
   if (!a.effects_ready) {
@@ -184,6 +189,10 @@ void draw_scene(Assets& a, SpriteBatch& sb, const Frame& f, TextureId target = B
   const char* title = "Snails native port - phase 2 viewer";
   Vector2 ts = a.font_title.measure(title);
   a.font_title.draw(sb, title, Vector2(640.0f - ts.x, 40.0f), Color(40, 30, 20, 255), 0, Vector2(), Vector2(2, 2));
+  if (a.big) {  // the game's own bitmap font (TextFont), centred like the original's TextHorizontalAlign.Center
+    a.big->draw(sb, "Help the snails reach the exit!", Rectangle(0, 170, (i32)VIRTUAL_W, 60), TextFont::HAlign::Center,
+                Color(255, 255, 255, 255));
+  }
   char help[160];
   snprintf(help, sizeof help, "Theme %c   1-4 theme   M music %s   F full screen   click: sound   Esc quit",
            'A' + f.theme, f.music ? "on" : "off");
@@ -196,7 +205,7 @@ void draw_scene(Assets& a, SpriteBatch& sb, const Frame& f, TextureId target = B
 }
 
 int compare(const ContentLibrary& lib, const char* out_dir) {
-  Frame f;
+  SceneFrame f;
   f.time = 3.25;
   f.fps = 60;
   f.cursor = Vector2(900, 420);
@@ -300,7 +309,7 @@ int main(int argc, char** argv) {
   GfxDevice& metal = *plat::gfx_device();
   SoftDevice* soft = use_soft ? new SoftDevice(VIRTUAL_W, VIRTUAL_H) : nullptr;
   Assets assets;
-  Frame f;
+  SceneFrame f;
   assets.load(soft ? (GfxDevice*)soft : &metal, &lib, f.theme);
   SpriteBatch sb(*assets.dev);
   SpriteBatch present_sb(metal);

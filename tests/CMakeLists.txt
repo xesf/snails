@@ -1,7 +1,7 @@
 add_executable(snails_tests test_main.cpp test_core.cpp test_data.cpp test_codec.cpp test_schemas.cpp test_gfx.cpp test_audio.cpp test_engine.cpp)
 target_link_libraries(snails_tests PRIVATE snails_game_data)
 target_include_directories(snails_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(snails_tests PRIVATE SNAILS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(snails_tests PRIVATE SNAILS_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SNAILS_CONTENT_DIR="${CMAKE_BINARY_DIR}/content")
 add_test(NAME unit COMMAND snails_tests)
 
 # Content test: every legacy data file must import and round-trip losslessly.

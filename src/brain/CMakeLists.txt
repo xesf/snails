@@ -24,3 +24,4 @@ target_sources(brain PRIVATE gfx/soft_device.cpp gfx/sprite_batch.cpp gfx/sprite
 target_sources(brain PRIVATE audio/mixer.cpp content/library.cpp)
 target_sources(brain PRIVATE gfx/effects.cpp)
 target_sources(brain PRIVATE collision/collision.cpp)
+target_sources(brain PRIVATE resources/sprite.cpp resources/text_font.cpp resources/resource_manager.cpp)

@@ -66,3 +66,46 @@ TEST(collision_circle_and_oobb) {
   CHECK(t.p0 == Vector2(10, 0));
   CHECK(box.to_bounding_square().width() == 4 && box.to_rect() == Rectangle(0, 0, 4, 2));
 }
+
+#include "content/library.h"
+#include "core/file.h"
+#include "gfx/soft_device.h"
+#include "resources/resource_manager.h"
+
+// Loads every sprite set and text font of the built packs (skipped without `make packs`).
+TEST(resources_load_all_content) {
+  ContentLibrary lib;
+  if (!lib.load_all(SNAILS_CONTENT_DIR)) {
+    printf("  (skipped: no packs in %s)\n", SNAILS_CONTENT_DIR);
+    return;
+  }
+  SoftDevice dev(8, 8);
+  ResourceManager rm(dev, lib);
+  Array<String> files;
+  CHECK(dir_list_files(SNAILS_SOURCE_DIR "/assets/src", files));
+  u32 sets = 0, sprites = 0, fonts = 0, missing_images = 0;
+  for (const String& f : files) {
+    StrView v = f;
+    if (v.ends_with(".ss.json")) {
+      String path(v.sub(0, v.len - 8));
+      SpriteSet* s = rm.sprite_set(path, CACHE_TEMPORARY);
+      CHECK(s != nullptr);
+      if (!s) continue;
+      ++sets;
+      sprites += s->count();
+      if (!s->texture) ++missing_images;  // two legacy sets point at images that never existed
+    } else if (v.ends_with(".fnt.json")) {
+      String path(v.sub(0, v.len - 9));
+      TextFont* t = rm.text_font(path, CACHE_TEMPORARY);
+      CHECK(t && t->measure("0123456789 Snails") > 0);  // counter fonts are digits only; tools-menu-font has LineHeight 0
+      ++fonts;
+    }
+  }
+  printf("  %u sprite sets (%u sprites), %u text fonts\n", sets, sprites, fonts);
+  CHECK(sets == 80 && fonts == 12 && missing_images == 2);  // images/debug, images/tools (see verify)
+  const Sprite* walk = rm.sprite("spriteset/anim-snails/SnailWalk", CACHE_STATIC);
+  CHECK(walk && walk->frame_count() > 1 && walk->offset == Vector2(25, 50) && walk->texture != 0);
+  CHECK(rm.sprite("spriteset/anim-snails/NoSuchSprite") == nullptr);
+  rm.unload(CACHE_TEMPORARY);
+  CHECK(rm.sprite_set("spriteset/acid", CACHE_TEMPORARY) != nullptr);  // reloads after unload
+}
