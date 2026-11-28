@@ -551,3 +551,28 @@ TEST(music_manager_fades_then_stops) {
   // Disabled music starts in the Paused state, yet IsMusicPaused stays false (as in the original).
   CHECK(mm.is_music_active() && !mm.is_music_paused());
 }
+
+#include "settings.h"
+
+TEST(settings_conditions_from_real_game_settings) {
+  ContentLibrary lib;
+  if (!lib.load_all(SNAILS_CONTENT_DIR)) {
+    printf("  (skipped: no packs in %s)\n", SNAILS_CONTENT_DIR);
+    return;
+  }
+  SoftDevice dev(8, 8);
+  ResourceManager rm(dev, lib);
+  const Record* root = rm.record("game-settings");
+  CHECK(root != nullptr);
+  if (!root) return;
+  BrainSettings mac, psm, iphone;
+  mac.load(*root, "MacOSX");
+  psm.load(*root, "PSMobile");
+  iphone.load(*root, "iPhone");
+  CHECK(mac.native_screen_width == 1280 && mac.native_screen_height == 720);
+  CHECK(mac.use_mouse && mac.use_keyboard && !mac.use_touch);
+  CHECK(psm.screen_width == 960 && psm.screen_height == 544 && psm.use_touch && psm.use_gamepad);
+  CHECK(iphone.screen_width == 960 && iphone.use_touch);
+  CHECK(mac.presentation_mode == "HD");
+  CHECK(!mac.startup_screen_group.empty() && !mac.navigator_content_folder.empty());
+}
