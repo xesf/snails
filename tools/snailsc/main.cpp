@@ -4,6 +4,7 @@
 //                                                images and shaders are copied unchanged
 //   snailsc import-fonts <xnb-dir> <src-dir>      compiled XNA SpriteFonts -> PNG atlas + record
 //   snailsc build <src-dir> <out-dir>             sources -> .spk packs (verified)
+//   snailsc verify <src-dir>                      references, collisions, translations, levels sync
 //   snailsc convert <in> <out>                    between .xdf/.xml (legacy XML), .bdf and .json
 //   snailsc dump <file> [asset-path]              print a data file, or a pack's contents
 //   snailsc xnb-sound <in.xnb> <out.wav>          recover the PCM of a compiled XNA SoundEffect
@@ -17,7 +18,9 @@
 #include "core/file.h"
 #include "core/log.h"
 #include "data/record_io.h"
+#include "data/schemas.h"
 #include "legacy_import.h"
+#include "verify.h"
 #include "xnb.h"
 
 using namespace brain;
@@ -48,16 +51,6 @@ String parent_dir(StrView path) {
   return String(".");
 }
 
-// Asset path as the game names it: no extensions ("stages/ThemeA/ThemeA_01.xdf.json" -> "stages/ThemeA/ThemeA_01").
-String asset_path_of(StrView rel) {
-  u32 slash = 0;
-  for (u32 i = 0; i < rel.len; ++i)
-    if (rel[i] == '/') slash = i + 1;
-  for (u32 i = slash; i < rel.len; ++i)
-    if (rel[i] == '.') return String(rel.ptr, i);
-  return String(rel);
-}
-
 bool write_file(const String& path, const void* data, u32 size) {
   return dir_create_all(parent_dir(path).c_str()) && file_write_atomic(path.c_str(), data, size);
 }
@@ -72,9 +65,42 @@ bool load_record_file(const char* path, Record& out, String& err) {
     JsonValue v;
     JsonParseResult r = json_parse(text, v);
     if (!r.ok) { err = r.error; return false; }
+    if (p.ends_with(".stage.json")) return snails::stage_from_json(v, out, &err);
+    if (p.ends_with(".loc.json")) return snails::loc_from_json(v, out, &err);
     return record_from_json(v, out, &err);
   }
   return record_load_xml_text(text, out, &err);
+}
+
+// Strips the legacy extension: "stages/ThemeA/ThemeA_01.xdf" -> "stages/ThemeA/ThemeA_01".
+String strip_ext(StrView rel) {
+  for (u32 i = rel.len; i > 0; --i) {
+    if (rel[i - 1] == '/') break;
+    if (rel[i - 1] == '.') return String(rel.ptr, i - 1);
+  }
+  return String(rel);
+}
+
+// Writes a typed legacy record in its source format: a dedicated schema when there is one
+// (Stage -> .stage.json, localization -> .loc.json), record JSON otherwise. Returns the path written.
+bool write_source(const char* out_dir, StrView rel, const Record& rec, String& dst, String& err) {
+  JsonValue v;
+  bool ok;
+  if (rec.name == StrView("Stage")) {
+    dst = String::format("%s/%s.stage.json", out_dir, strip_ext(rel).c_str());
+    ok = snails::stage_to_json(rec, v, &err);
+  } else if (rec.name == StrView("localization")) {
+    dst = String::format("%s/%s.loc.json", out_dir, strip_ext(rel).c_str());
+    ok = snails::loc_to_json(rec, v, &err);
+  } else {
+    dst = String::format("%s/%.*s.json", out_dir, (int)rel.len, rel.ptr);
+    ok = record_to_json(rec, v, &err);
+  }
+  if (!ok) return false;
+  String text;
+  json_write(v, text);
+  if (!write_file(dst, text.c_str(), text.size())) { err = "cannot write file"; return false; }
+  return true;
 }
 
 bool write_json(const String& path, const Record& rec, String& err) {
@@ -110,7 +136,7 @@ int cmd_import_legacy(const char* in_dir, const char* out_dir) {
     return 1;
   }
   TypingStats stats;
-  u32 imported = 0, copied = 0, failed = 0, deferred = 0, ignored = 0;
+  u32 imported = 0, copied = 0, failed = 0, deferred = 0, ignored = 0, stages = 0, locs = 0;
   for (const String& rel : files) {
     String src = String::format("%s/%s", in_dir, rel.c_str());
     if (has_ext(rel, kCopyExts, countof(kCopyExts))) {
@@ -129,7 +155,7 @@ int cmd_import_legacy(const char* in_dir, const char* out_dir) {
       else ++ignored;
       continue;
     }
-    String dst = String::format("%s/%s.json", out_dir, rel.c_str());
+    String dst;
     String err;
 
     Record original;
@@ -140,11 +166,13 @@ int cmd_import_legacy(const char* in_dir, const char* out_dir) {
     }
     Record typed = original;
     legacy_type_record(typed, stats);
-    if (!write_json(dst, typed, err)) {
+    if (!write_source(out_dir, rel, typed, dst, err)) {
       BRAIN_LOG_ERROR("%s: %s", rel.c_str(), err.c_str());
       ++failed;
       continue;
     }
+    if (dst.view().ends_with(".stage.json")) ++stages;
+    else if (dst.view().ends_with(".loc.json")) ++locs;
     // Verify: read the JSON back and check every value the game reads is unchanged.
     Record reread;
     String where;
@@ -158,8 +186,8 @@ int cmd_import_legacy(const char* in_dir, const char* out_dir) {
       ++imported;
     }
   }
-  printf("import-legacy: %u data files imported and verified, %u files copied, %u failed\n", imported, copied,
-         failed);
+  printf("import-legacy: %u data files imported and verified (%u stages, %u languages), %u files copied, %u failed\n",
+         imported, stages, locs, copied, failed);
   printf("  fields: %u typed, %u kept as text, %u not read by name in the C# code (kept as text)\n",
          stats.typed, stats.kept_string, stats.unknown_field);
   printf("  %u audio/sprite-font files left for the asset importers, %u other files ignored\n", deferred, ignored);
@@ -617,11 +645,14 @@ int cmd_import_fonts(const char* xnb_dir, const char* out_dir) {
   return failed ? 1 : 0;
 }
 
+int cmd_verify(const char* src_dir) { return verify_sources(src_dir, &load_record_file); }
+
 int usage() {
   fprintf(stderr,
           "usage:\n"
           "  snailsc import-legacy <legacy-dir> <src-dir>\n"
           "  snailsc build <src-dir> <out-dir>\n"
+          "  snailsc verify <src-dir>\n"
           "  snailsc import-fonts <xnb-fonts-dir> <src-dir>\n"
           "  snailsc convert <in.xdf|.bdf|.json> <out.json|.bdf>\n"
           "  snailsc dump <file|pack.spk> [asset-path]\n"
@@ -637,6 +668,7 @@ int main(int argc, char** argv) {
   StrView cmd(argv[1]);
   if (cmd == "import-legacy" && argc == 4) return cmd_import_legacy(argv[2], argv[3]);
   if (cmd == "import-fonts" && argc == 4) return cmd_import_fonts(argv[2], argv[3]);
+  if (cmd == "verify" && argc == 3) return cmd_verify(argv[2]);
   if (cmd == "build" && argc == 4) return cmd_build(argv[2], argv[3]);
   if (cmd == "convert" && argc == 4) return cmd_convert(argv[2], argv[3]);
   if (cmd == "xnb-compare" && argc == 4) return cmd_xnb_compare(argv[2], argv[3]);

@@ -27,6 +27,12 @@ void record_save_bdf(const Record& root, Array<u8>& out);
 bool record_to_json(const Record& r, JsonValue& out, String* error = nullptr);
 bool record_from_json(const JsonValue& v, Record& out, String* error = nullptr);
 
+// Single-field encoding with the rules above, for schemas that reshape records but keep values
+// (stage.json, loc). field_to_json adds the field to obj (TimeSpan keys get the "Ms" suffix);
+// field_from_json reads one JSON member back into a field appended to out.
+bool field_to_json(const Field& f, JsonValue& obj, StrView owner, String* error = nullptr);
+bool field_from_json(StrView key, const JsonValue& val, Record& out, String* error = nullptr);
+
 constexpr const char* RECORD_JSON_NAME_KEY = "$record";
 constexpr const char* RECORD_JSON_CHILDREN_KEY = "$children";
 constexpr const char* RECORD_JSON_TIME_SUFFIX = "Ms";

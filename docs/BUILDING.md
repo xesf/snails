@@ -27,7 +27,13 @@ Runtime code (`src/`) builds with `-fno-exceptions -fno-rtti` and uses no standa
 build/tools/snailsc/snailsc import-legacy assets/legacy assets/src
 ```
 
-This converts every legacy XML data file (`.xdf`, `.ss`, `.sd`, `.fnt`, `.fntProj`, `.tut`, `.scrConfig`, `.saSol`, `.customStage`) into record JSON next to its original path, for example `stages/ThemeA/ThemeA_01.xdf.json`.
+This converts every legacy XML data file (`.xdf`, `.ss`, `.sd`, `.fnt`, `.fntProj`, `.tut`, `.scrConfig`, `.saSol`, `.customStage`):
+
+- Stages become `stages/<theme>/<id>.stage.json` (format `snails.stage/1`: medals, layers, tools, objects, and the board as a tile palette plus a grid).
+- Localization becomes `localization/language_<code>.loc.json` (format `snails.loc/1`: one id-to-text table, line breaks as `\n`).
+- Everything else becomes generic record JSON next to its original path, for example `spriteset/acid.ss.json`.
+
+The layouts are documented in `src/game/data/schemas.h`. The build converts the new formats back into the record shape the ported game code reads.
 
 Value types come from `tools/snailsc/legacy_schema.inc`. It lists the type each field name is read as in the C# code (`GetFieldValue<T>("name")`). A value is converted only when every read the game makes returns the same result. Every file is then read back and compared. To regenerate the table from the original sources:
 
@@ -50,6 +56,21 @@ tools/scripts/import_audio.sh assets/legacy assets/src ../SnailsGame/Snails/Snai
 ```
 
 The script recovers files that ffmpeg cannot decode from the original build's compiled `.xnb` (`snailsc xnb-sound`).
+
+## The whole pipeline
+
+From an empty `assets/src`:
+
+```sh
+S=build/tools/snailsc/snailsc
+$S import-legacy assets/legacy assets/src
+tools/scripts/import_audio.sh assets/legacy assets/src ../SnailsGame/Snails/Snails/Content $S
+$S import-fonts ../SnailsGame/Snails/Snails/Content/fonts assets/src
+$S verify assets/src
+$S build assets/src build/content
+```
+
+`verify` fails on sources that do not load or that map to the same asset. It warns about references to missing assets or sprites (`%THEME%` references are checked for every theme), translations missing compared with English, and `levels.xdf` entries that disagree with their stage file (the check LevelsUpdater used to make).
 
 ## Building the packs
 

@@ -2,6 +2,21 @@
 
 Port Snails from C# on XNA/FNA to native C++ with no third-party dependencies, so that it builds natively on macOS, PS Vita and Steam Deck/SteamOS first, then on the other platforms the original shipped on (Windows, Linux desktop, iOS, Android, Xbox). The original assets stay the source of truth. A new content compiler turns them into a binary pack, and the authoring tools are rebuilt on the new engine.
 
+## Status
+
+**Phase 1 (data) is complete as of 2026-11-28.** All legacy content imports, verifies and builds into packs, and every conversion is checked by a round trip:
+
+- Data: 280 XML files. Values are typed from the C# reads, 135 stages are converted to `stage.json` and 6 languages to `loc.json`, and the rest stays generic record JSON.
+- Images: 38 atlases. The shipped `.xnb` textures confirm both the sources and the premultiply rule.
+- Audio: 106 sounds. Effects stay PCM16 and music is QOA, which decodes bit-identically with ffmpeg.
+- Fonts: 9 sprite fonts, baked from the compiled XNA fonts.
+- Packs: 7, about 50 MB.
+- Tests: `ctest` runs the unit tests plus import, verify and build over the real assets.
+
+Moved to later phases: dedicated source formats for sprites, fonts and UI screens arrive with their editors (phase 7); until then they are record JSON. `verify` checks that `levels.xdf` agrees with the stage files (it does). The build does not compute those fields yet.
+
+Next: phase 2 (macOS platform layer, software and Metal renderers, audio mixer, input).
+
 ## 1. What we are porting
 
 Sources surveyed: `../SnailsGame` (920 commits, 2012-2022, the FNA build), `../SnailSrc` (WP7/Win8, MonoGame fork, up to 2013), `../SnailsSteam` (Steam, 2015), `../SnailsiOS` (MonoGame iOS, 2014), `../SnailsXNA` (public GPL release, 2022), `../SnailsRes` (artist masters).
