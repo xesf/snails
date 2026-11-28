@@ -18,6 +18,7 @@
 #include "core/file.h"
 #include "core/log.h"
 #include "data/record_io.h"
+#include "gfx/effects.h"
 #include "gfx/soft_device.h"
 #include "gfx/sprite_batch.h"
 #include "gfx/sprite_font.h"
@@ -44,6 +45,9 @@ struct Assets {
   SpriteFont font_title, font_body, font_fps;
   SpriteAnim snail_walk, shell;
   Array<TextureId> layers;
+  GaussianBlur blur;
+  WaterShade water;
+  bool effects_ready = false;
 
   TextureId texture(StrView path) {
     if (TextureId* t = textures.find(path)) return *t;
@@ -121,8 +125,19 @@ struct Frame {
   int theme = 0;
 };
 
-void draw_scene(Assets& a, SpriteBatch& sb, const Frame& f) {
+// `target` is the render target the scene goes to (the effects render elsewhere, then return to it).
+void draw_scene(Assets& a, SpriteBatch& sb, const Frame& f, TextureId target = BACKBUFFER) {
   GfxDevice& dev = *a.dev;
+  // The original effects: a gray Gaussian blur (as behind the pause menu) and the water waves.
+  if (!a.effects_ready) {
+    a.blur.init(dev, VIRTUAL_W, VIRTUAL_H, true);
+    a.water.init(dev, 256, 256);
+    a.effects_ready = true;
+  }
+  a.water.set_timer((f32)f.time * 2.0f);  // Update() adds elapsed ms / 500 per frame
+  TextureId blurred = a.blur.perform(dev, sb, a.texture("images/menus-background"), target);
+  TextureId waved = a.water.perform(dev, sb, a.texture("images/leaf"), target);
+
   u32 tw, th;
   dev.target_size(tw, th);
   dev.set_viewport(Rectangle(0, 0, (i32)tw, (i32)th));
@@ -158,6 +173,8 @@ void draw_scene(Assets& a, SpriteBatch& sb, const Frame& f) {
     sb.draw(walk.texture, Vector2(x, 660.0f - (f32)(k % 3) * 14.0f), &walk.frames[frame], Color::white(), 0,
             walk.origin, Vector2(1, 1), left ? SPRITE_FLIP_H : SPRITE_NONE);
   }
+  sb.draw(blurred, Rectangle(900, 160, 320, 180), nullptr, Color::white());
+  sb.draw(waved, Rectangle(60, 160, 200, 200), nullptr, Color::white());
   // A spinning shell under the cursor.
   if (!a.shell.frames.empty())
     sb.draw(a.shell.texture, f.cursor, &a.shell.frames[0], Color::white(), (f32)f.time * 2.0f,
@@ -200,7 +217,7 @@ int compare(const ContentLibrary& lib, const char* out_dir) {
   metal.begin_frame();
   metal.set_render_target(rt);
   SpriteBatch msb(metal);
-  draw_scene(ma, msb, f);
+  draw_scene(ma, msb, f, rt);
   Array<u8> mp;
   u32 mw, mh;
   metal.read_pixels(mp, mw, mh);

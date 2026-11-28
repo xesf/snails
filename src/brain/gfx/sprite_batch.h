@@ -25,6 +25,7 @@ struct SpriteBatchState {
   Program program = Program::Sprite;
   Cull cull = Cull::CounterClockwise;
   Matrix transform = Matrix::identity();  // sprite space -> clip space
+  const EffectParams* params = nullptr;   // for the effect programs; must outlive end()
 };
 
 class SpriteBatch {

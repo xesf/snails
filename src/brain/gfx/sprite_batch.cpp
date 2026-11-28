@@ -30,6 +30,7 @@ void SpriteBatch::flush() {
   ds.stencil_ref = state_.stencil_ref;
   ds.program = state_.program;
   ds.cull = state_.cull;
+  ds.params = state_.params;
   device_.draw(ds, vertices_.data(), vertices_.size(), indices_.data(), indices_.size());
   vertices_.clear();
   indices_.clear();

@@ -203,8 +203,25 @@ void SoftDevice::triangle(const DrawState& st, const Surface* tex, const Vertex&
       Vec4 col{ca.r * w0 + cb.r * w1 + cc.r * w2, ca.g * w0 + cb.g * w1 + cc.g * w2,
                ca.b * w0 + cb.b * w1 + cc.b * w2, ca.a * w0 + cb.a * w1 + cc.a * w2};
       Vec4 src = col;
-      if (tex) {
-        f32 u = va.u * w0 + vb.u * w1 + vc.u * w2, v = va.v * w0 + vb.v * w1 + vc.v * w2;
+      f32 u = va.u * w0 + vb.u * w1 + vc.u * w2, v = va.v * w0 + vb.v * w1 + vc.v * w2;
+      if (st.program == Program::GaussianBlur || st.program == Program::GaussianBlurGray) {
+        src = Vec4{0, 0, 0, 0};
+        if (tex && st.params)
+          for (u32 k = 0; k < BLUR_TAPS; ++k) {
+            Vec4 t = sample(tex->rgba.data(), tex->width, tex->height, u + st.params->offsets[k][0],
+                            v + st.params->offsets[k][1], Filter::Linear, st.address);
+            f32 wk = st.params->weights[k];
+            src = Vec4{src.r + t.r * wk, src.g + t.g * wk, src.b + t.b * wk, src.a + t.a * wk};
+          }
+        if (st.program == Program::GaussianBlurGray) {
+          f32 g = (src.r + src.g + src.b) / 3.0f;
+          src.r = src.g = src.b = g;
+        }
+      } else if (st.program == Program::Water) {
+        f32 wv = v + (st.params ? sinf(st.params->timer + u * 200.0f) * 0.002f : 0.0f);
+        src = tex ? sample(tex->rgba.data(), tex->width, tex->height, u, wv, Filter::Linear, st.address)
+                  : Vec4{0, 0, 0, 0};
+      } else if (tex) {
         Vec4 t = sample(tex->rgba.data(), tex->width, tex->height, u, v, st.filter, st.address);
         src = Vec4{t.r * col.r, t.g * col.g, t.b * col.b, t.a * col.a};
       }

@@ -269,3 +269,53 @@ TEST(gfx_golden_scene) {
   CHECK(file_read(path, bytes) && png_decode(bytes.data(), bytes.size(), golden));
   CHECK(golden.width == w && golden.height == h && memcmp(golden.rgba.data(), out.data(), out.size()) == 0);
 }
+
+#include "gfx/effects.h"
+
+TEST(gaussian_blur_kernel_and_flat_image) {
+  SoftDevice dev(32, 32);
+  GaussianBlur blur;
+  blur.init(dev, 32, 32, false);
+  f32 sum = 0;
+  for (u32 i = 0; i < BLUR_TAPS; ++i) sum += blur.kernel()[i];
+  CHECK(fabsf(sum - 1.0f) < 1e-5f);
+  CHECK(blur.kernel()[0] == blur.kernel()[14] && blur.kernel()[7] > blur.kernel()[6]);
+  // A flat image stays flat; the gray variant averages the channels.
+  Array<u8> flat;
+  for (u32 i = 0; i < 16 * 16; ++i) { flat.push(90); flat.push(150); flat.push(210); flat.push(255); }
+  TextureId src = dev.create_texture(16, 16, flat.data());
+  SpriteBatch sb(dev);
+  TextureId out = blur.perform(dev, sb, src);
+  dev.set_render_target(out);
+  Array<u8> px;
+  u32 w, h;
+  dev.read_pixels(px, w, h);
+  CHECK(w == 16 && h == 16);
+  const u8* c = &px[(8 * 16 + 8) * 4];
+  CHECK(abs(c[0] - 90) <= 1 && abs(c[1] - 150) <= 1 && abs(c[2] - 210) <= 1 && c[3] >= 254);
+  GaussianBlur gray;
+  gray.init(dev, 32, 32, true);
+  dev.set_render_target(gray.perform(dev, sb, src));
+  dev.read_pixels(px, w, h);
+  c = &px[(8 * 16 + 8) * 4];
+  CHECK(c[0] == c[1] && c[1] == c[2] && abs(c[0] - 150) <= 1);
+}
+
+TEST(water_shade_moves_rows) {
+  SoftDevice dev(8, 8);
+  Array<u8> stripes;  // each row its own colour
+  for (u32 y = 0; y < 64; ++y)
+    for (u32 x = 0; x < 64; ++x) { stripes.push((u8)(y * 4)); stripes.push(0); stripes.push(0); stripes.push(255); }
+  TextureId src = dev.create_texture(64, 64, stripes.data());
+  WaterShade water;
+  water.init(dev, 64, 64);
+  SpriteBatch sb(dev);
+  water.set_timer(1.0f);
+  dev.set_render_target(water.perform(dev, sb, src));
+  Array<u8> px;
+  u32 w, h;
+  dev.read_pixels(px, w, h);
+  u32 moved = 0;
+  for (u32 x = 0; x < 64; ++x) moved += px[(32 * 64 + x) * 4] != stripes[(32 * 64 + x) * 4];
+  CHECK(moved > 0);  // the y wave displaces sampling by up to 0.002 * 64 texels
+}

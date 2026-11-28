@@ -54,6 +54,39 @@ fragment float4 alpha_test_fs(VertexOut in [[stage_in]], texture2d<float> tex [[
   return c;
 }
 
+// Original effects (effects/*.fx). Like the HLSL pixel shaders, they ignore the vertex colour.
+// Layout matches brain::EffectParams (packed_float2 keeps offsets right after the weights).
+struct EffectParams {
+  float weights[15];
+  packed_float2 offsets[15];
+  float timer;
+};
+
+float4 blur15(VertexOut in, texture2d<float> tex, sampler smp, constant EffectParams& p) {
+  float4 c = float4(0.0);
+  for (int i = 0; i < 15; ++i) c += tex.sample(smp, in.uv + float2(p.offsets[i])) * p.weights[i];
+  return c;
+}
+
+fragment float4 blur_fs(VertexOut in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]],
+                        constant EffectParams& p [[buffer(0)]]) {
+  return blur15(in, tex, smp, p);
+}
+
+fragment float4 blur_gray_fs(VertexOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
+                             sampler smp [[sampler(0)]], constant EffectParams& p [[buffer(0)]]) {
+  float4 c = blur15(in, tex, smp, p);
+  float v = (c.r + c.g + c.b) / 3.0;
+  return float4(v, v, v, c.a);
+}
+
+fragment float4 water_fs(VertexOut in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]],
+                         constant EffectParams& p [[buffer(0)]]) {
+  float2 uv = in.uv;
+  uv.y += sin(p.timer + uv.x * 200.0) * 0.002;
+  return tex.sample(smp, uv);
+}
+
 // Copies the RGBA backbuffer to the BGRA drawable (the swizzle happens in the pixel format).
 struct BlitOut { float4 pos [[position]]; float2 uv; };
 vertex BlitOut blit_vs(uint vid [[vertex_id]]) {
@@ -86,7 +119,7 @@ struct MetalDevice::Impl {
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
   id<MTLLibrary> library = nil;
-  id<MTLRenderPipelineState> pipelines[64] = {};  // see pipeline_index
+  id<MTLRenderPipelineState> pipelines[4 * 8 * 4] = {};  // see pipeline_index
   id<MTLRenderPipelineState> blit_pipeline = nil;
   id<MTLDepthStencilState> ds_disabled = nil, ds_write = nil, ds_equal = nil;
   id<MTLSamplerState> samplers[4] = {};  // filter * 2 + address
@@ -105,7 +138,7 @@ struct MetalDevice::Impl {
   bool in_frame = false;
 
   static u32 pipeline_index(BlendMode b, Program p, bool stencil_attachment, bool color_write) {
-    return (u32)b * 16 + (u32)p * 4 + (stencil_attachment ? 2 : 0) + (color_write ? 1 : 0);
+    return ((u32)b * 8 + (u32)p) * 4 + (stencil_attachment ? 2 : 0) + (color_write ? 1 : 0);
   }
 
   id<MTLRenderPipelineState> pipeline(BlendMode b, Program p, bool has_stencil, bool color_write) {
@@ -113,7 +146,15 @@ struct MetalDevice::Impl {
     if (pipelines[idx]) return pipelines[idx];
     MTLRenderPipelineDescriptor* d = [[MTLRenderPipelineDescriptor alloc] init];
     d.vertexFunction = [library newFunctionWithName:@"sprite_vs"];
-    d.fragmentFunction = [library newFunctionWithName:p == Program::AlphaTest ? @"alpha_test_fs" : @"sprite_fs"];
+    NSString* fs = @"sprite_fs";
+    switch (p) {
+      case Program::AlphaTest: fs = @"alpha_test_fs"; break;
+      case Program::GaussianBlur: fs = @"blur_fs"; break;
+      case Program::GaussianBlurGray: fs = @"blur_gray_fs"; break;
+      case Program::Water: fs = @"water_fs"; break;
+      default: break;
+    }
+    d.fragmentFunction = [library newFunctionWithName:fs];
     MTLVertexDescriptor* vd = [MTLVertexDescriptor vertexDescriptor];
     vd.attributes[0].format = MTLVertexFormatFloat2;
     vd.attributes[0].offset = offsetof(Vertex, x);
@@ -270,8 +311,15 @@ struct MetalDevice::Impl {
     id<MTLTexture> tex = white;
     if (st.texture && st.texture < textures.size() && textures[st.texture].used) tex = textures[st.texture].color;
     [enc setFragmentTexture:tex atIndex:0];
-    [enc setFragmentSamplerState:samplers[(st.filter == Filter::Point ? 2 : 0) + (st.address == Address::Wrap ? 1 : 0)]
-                         atIndex:0];
+    // The effect programs sample with linear filtering (their sampler_state), keeping the address mode.
+    bool effect = st.program == Program::GaussianBlur || st.program == Program::GaussianBlurGray ||
+                  st.program == Program::Water;
+    bool point = st.filter == Filter::Point && !effect;
+    [enc setFragmentSamplerState:samplers[(point ? 2 : 0) + (st.address == Address::Wrap ? 1 : 0)] atIndex:0];
+    if (effect) {
+      EffectParams zero = {};
+      [enc setFragmentBytes:st.params ? st.params : &zero length:sizeof(EffectParams) atIndex:0];
+    }
     [enc setVertexBuffer:ring[ring_index] offset:voff atIndex:0];
     if (idx)
       [enc drawIndexedPrimitives:prim indexCount:icount indexType:MTLIndexTypeUInt16 indexBuffer:ring[ring_index]

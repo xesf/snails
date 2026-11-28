@@ -21,10 +21,22 @@ enum class Filter : u8 { Linear, Point };
 enum class Address : u8 { Clamp, Wrap };
 // Stencil: Disabled; Write = always pass and replace with ref; Equal = draw only where stencil == ref.
 enum class StencilMode : u8 { Disabled, Write, Equal };
-// Pixel programs. Sprite: texture * colour. AlphaTest: same, discarding fully transparent pixels
-// (XNA AlphaTestEffect, NotEqual 0), used to write stencil masks. More arrive with the effects
-// (blur, gray blur, water).
-enum class Program : u8 { Sprite, AlphaTest };
+// Pixel programs.
+//   Sprite            texture * vertex colour (SpriteBatch with BasicEffect)
+//   AlphaTest         same, discarding pixels whose alpha is 0 (XNA AlphaTestEffect, NotEqual 0);
+//                     used to write stencil masks
+//   GaussianBlur      effects/gaussian-blur.fx: sum of 15 taps texture(uv + offsets[i]) * weights[i]
+//   GaussianBlurGray  effects/gaussian-blur-gray.fx: the blur, then r = g = b = (r + g + b) / 3
+//   Water             effects/water-waves.fx: uv.y += sin(timer + uv.x * 200) * 0.002
+// The three effect programs ignore the vertex colour, as the original pixel shaders do.
+enum class Program : u8 { Sprite, AlphaTest, GaussianBlur, GaussianBlurGray, Water };
+
+constexpr u32 BLUR_TAPS = 15;  // RADIUS 7 in the .fx files
+struct EffectParams {
+  f32 weights[BLUR_TAPS];
+  f32 offsets[BLUR_TAPS][2];  // in texture coordinates
+  f32 timer;
+};
 // XNA's default RasterizerState.CullCounterClockwise: triangles wound counter-clockwise on screen
 // (for example a sprite mirrored with a negative scale) are not drawn.
 enum class Cull : u8 { None, CounterClockwise };
@@ -46,6 +58,7 @@ struct DrawState {
   u8 stencil_ref = 0;
   Program program = Program::Sprite;
   Cull cull = Cull::CounterClockwise;
+  const EffectParams* params = nullptr;  // required by the effect programs
 };
 
 class GfxDevice {
