@@ -6,7 +6,7 @@
 // what it loaded; Unload(cache) frees it. A missing asset is logged and returns null (the original
 // threw), so a bad reference shows up in the log instead of ending the game.
 
-#include "audio/mixer.h"
+#include "audio/audio_managers.h"
 #include "content/library.h"
 #include "gfx/sprite_font.h"
 #include "resources/sprite.h"
@@ -38,6 +38,8 @@ class ResourceManager {
   SpriteFont* sprite_font(StrView path, StrView cache = CACHE_STATIC);
   const Record* record(StrView path, StrView cache = CACHE_STATIC);  // Load<DataFileRecord>
   const Sound* sound(StrView path, StrView cache = CACHE_STATIC);    // GetSample (the PCM data)
+  // GetSample* / GetSampleTemporary(name, emitter): a new Sample over the cached sound data.
+  Ref<Sample> sample(StrView path, StrView cache = CACHE_STATIC, Object2D* emitter = nullptr);
   // Music stays compressed (MUS1 payload, streamed by the mixer).
   const Array<u8>* music(StrView path, StrView cache = CACHE_STATIC);
 

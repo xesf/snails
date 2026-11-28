@@ -17,6 +17,8 @@ struct EngineSettings {  // the BrainSettings values used so far; filled in by t
 
 class ResourceManager;
 class GfxDevice;
+class SampleManager;
+class MusicManager;
 
 struct Services {
   DotNetRandom rand;  // BrainGame.Rand
@@ -26,6 +28,11 @@ struct Services {
   i32 screen_width = 1280;               // BrainGame.ScreenWidth (the back buffer: PresentationNative size)
   i32 screen_height = 720;
   LanguageCode current_language = LanguageCode::en;  // BrainGame.CurrentLanguage
+  SampleManager* samples = nullptr;  // BrainGame.SampleManager
+  MusicManager* music = nullptr;     // BrainGame.MusicManager
+  i32 game_time_multiplier = 1;      // BrainGame.GameTime.Multiplier
+  bool game_active = true;           // BrainGame.IsGameActive
+  f64 real_time_ms = 0;              // wall clock (the original's DateTime.Now), advanced by the engine
 };
 
 Services& services();

@@ -216,6 +216,11 @@ const Sound* ResourceManager::sound(StrView path, StrView cache_name) {
   return s;
 }
 
+Ref<Sample> ResourceManager::sample(StrView path, StrView cache_name, Object2D* emitter) {
+  const Sound* s = sound(path, cache_name);
+  return s ? make_ref<Sample>(s, emitter) : Ref<Sample>();
+}
+
 const Array<u8>* ResourceManager::music(StrView path, StrView cache_name) {
   Cache* c = cache(cache_name);
   String k = key(path);

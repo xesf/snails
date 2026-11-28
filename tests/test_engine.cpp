@@ -477,3 +477,77 @@ TEST(input_recorder_dedupes_and_plays_back) {
   rec.update(step(30), 0, Vector2());
   CHECK(!rec.is_active());
 }
+
+#include "audio/audio_managers.h"
+
+static Sound beep(u32 frames) {
+  Sound s;
+  s.sample_rate = 1000;
+  s.channels = 1;
+  s.samples.resize(frames);
+  for (u32 i = 0; i < frames; ++i) s.samples[i] = 10000;
+  return s;
+}
+
+TEST(sample_manager_retrigger_limit_and_slots) {
+  Mixer mixer(1000);
+  SampleManager sm(mixer);
+  Services& sv = services();
+  sv.samples = &sm;
+  sv.real_time_ms = 1000;
+  Sound s = beep(100);
+  Ref<Sample> a = make_ref<Sample>(&s), b = make_ref<Sample>(&s);
+  a->play();
+  CHECK(a->is_playing());
+  b->play();
+  CHECK(b->state() == Sample::State::Invalid);  // same sound within 20 ms: not played
+  sv.real_time_ms += 25;
+  b->play();
+  CHECK(b->is_playing());
+  a->stop();
+  sm.update(step(16));
+  CHECK(a->is_stopped());
+  sm.stop_all();
+  sv.samples = nullptr;
+}
+
+TEST(sample_3d_attenuation_and_pan) {
+  Mixer mixer(1000);
+  SampleManager sm(mixer);
+  services().samples = &sm;
+  services().real_time_ms += 100;
+  Sound s = beep(1000);
+  Object2D emitter;
+  emitter.set_position(Vector2(1000, 0));  // 4 units to the right of a listener at the origin
+  sm.set_audio_listener_position(Vector2());
+  Ref<Sample> sample = make_ref<Sample>(&s, &emitter);
+  sample->play();
+  f32 out[2 * 4];
+  mixer.mix(out, 4);
+  // Gain 1/4, full right: left silent.
+  CHECK(out[0] == 0.0f && fabsf(out[1] - 10000.0f / 32768.0f * 0.25f) < 1e-4f);
+  sm.stop_all();
+  services().samples = nullptr;
+}
+
+TEST(music_manager_fades_then_stops) {
+  Mixer mixer(1000);
+  MusicManager mm(mixer);
+  Array<u8> song;  // not a valid stream: the manager logic is what is tested
+  song.resize(16);
+  int ended = 0;
+  struct Counter {
+    int* n;
+    void hit() { ++*n; }
+  } counter{&ended};
+  mm.on_fade_out.add(Delegate<void()>::bind<Counter, &Counter::hit>(&counter));
+  mm.play_music(&song);
+  CHECK(mm.is_music_active());
+  mm.fade_music(1.0f, 100);  // even a fade towards full volume stops the music at its end (original)
+  for (int i = 0; i < 10; ++i) mm.update(step(20));
+  CHECK(!mm.is_music_active() && ended == 1 && mm.current_song() == nullptr);
+  mm.disable_music();
+  mm.play_music(&song);
+  // Disabled music starts in the Paused state, yet IsMusicPaused stays false (as in the original).
+  CHECK(mm.is_music_active() && !mm.is_music_paused());
+}
