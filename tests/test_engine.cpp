@@ -377,11 +377,12 @@ struct FakeInput : InputSource {
 
 static void frame(InputBase& in, f64 ms = 16) {
   BrainGameTime t = step(ms);
-  in.update_devices(t);
+  InputBase::update_devices(t);
   in.update(t);
 }
 
 TEST(input_mouse_keyboard_actions) {
+  InputBase::destroy_devices();
   FakeInput src;
   InputBase in(src);
   InputBase::Config c;
@@ -420,6 +421,7 @@ TEST(input_gamepad_dead_zones_and_buttons) {
   InputBase::Config c;
   c.use_mouse = c.use_keyboard = false;
   c.use_gamepad = true;
+  InputBase::destroy_devices();
   in.initialize(c);
   src.g.connected = true;
   src.g.buttons = xna_buttons::A | xna_buttons::DPadLeft;
@@ -440,6 +442,7 @@ TEST(input_touch_gestures) {
   InputBase::Config c;
   c.use_mouse = c.use_keyboard = false;
   c.use_touch = true;
+  InputBase::destroy_devices();
   in.initialize(c);
   src.t.active = true;
   src.t.position = Vector2(200, 200);
@@ -464,6 +467,25 @@ TEST(input_touch_gestures) {
   src.t.active = false;
   frame(in);
   CHECK(in.has(InputBase::DragComplete) && in.has(InputBase::Flick) && in.flick_delta.x > 0);
+}
+
+TEST(input_devices_are_shared) {
+  InputBase::destroy_devices();
+  FakeInput src;
+  InputBase a(src), b(src);
+  InputBase::Config c;
+  a.initialize(c);
+  b.initialize(c);
+  CHECK(InputBase::current() == &b && a.mouse() == b.mouse());
+  src.m.left = true;
+  frame(a);
+  src.m.left = false;
+  BrainGameTime t = step(16);
+  InputBase::update_devices(t);  // one device update per frame, read by both screens
+  a.update(t);
+  b.update(t);
+  CHECK(a.has(InputBase::Accept) && b.has(InputBase::Accept));
+  InputBase::destroy_devices();
 }
 
 TEST(input_recorder_dedupes_and_plays_back) {

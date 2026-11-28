@@ -214,11 +214,15 @@ class InputBase {
     i32 controller_index = 0;  // BrainGame.CurrentControllerIndex
   };
 
-  explicit InputBase(InputSource& src) : src_(src) {}
+  // As in the original, the devices are shared by every InputBase (static members); each screen has
+  // its own InputBase over them. The last one created is InputBase.Current.
+  explicit InputBase(InputSource& src) : src_(src) { current_ = this; }
   virtual ~InputBase();
-  void initialize(const Config& c);  // creates the enabled devices
-  // Devices update first (they were GameComponents updated before the game's Update).
-  void update_devices(const BrainGameTime& t);
+  static InputBase* current() { return current_; }
+  void initialize(const Config& c);  // creates the enabled devices once
+  // Devices update once per frame, before the game's Update (they were GameComponents).
+  static void update_devices(const BrainGameTime& t);
+  static void destroy_devices();  // engine shutdown
   virtual void reset() { actions = None; }
   void reset_time_idle() { time_idle_ms_ = 0; }
   virtual void update(const BrainGameTime& t);
@@ -233,11 +237,11 @@ class InputBase {
   i32 controller_index() const { return gamepad_ ? gamepad_->player_index : 0; }
   i32& current_controller_index() { return controller_index_; }
 
-  MouseInput* mouse() { return mouse_; }
-  KeyboardInput* keyboard() { return keyboard_; }
-  GamePadInput* gamepad() { return gamepad_; }
-  TouchInput* touch() { return touch_; }
-  bool with_mouse() const { return mouse_ != nullptr; }
+  static MouseInput* mouse() { return mouse_; }
+  static KeyboardInput* keyboard() { return keyboard_; }
+  static GamePadInput* gamepad() { return gamepad_; }
+  static TouchInput* touch() { return touch_; }
+  static bool with_mouse() { return mouse_ != nullptr; }
 
   void set_motion_position(Vector2 p);
   Vector2 motion_position_now();  // GetMotionPosition: re-reads the mouse
@@ -246,10 +250,11 @@ class InputBase {
 
  protected:
   InputSource& src_;
-  MouseInput* mouse_ = nullptr;
-  KeyboardInput* keyboard_ = nullptr;
-  GamePadInput* gamepad_ = nullptr;
-  TouchInput* touch_ = nullptr;
+  static MouseInput* mouse_;
+  static KeyboardInput* keyboard_;
+  static GamePadInput* gamepad_;
+  static TouchInput* touch_;
+  static InputBase* current_;
   bool check_for_controller_ = false;
   bool motion_pointer_down_ = true, prev_motion_pointer_down_ = true;
   f64 time_idle_ms_ = 0;

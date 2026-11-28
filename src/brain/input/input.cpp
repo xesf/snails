@@ -146,11 +146,25 @@ void TouchInput::update(const BrainGameTime& t) {
 
 // --- InputBase -------------------------------------------------------------------------------------
 
+MouseInput* InputBase::mouse_ = nullptr;
+KeyboardInput* InputBase::keyboard_ = nullptr;
+GamePadInput* InputBase::gamepad_ = nullptr;
+TouchInput* InputBase::touch_ = nullptr;
+InputBase* InputBase::current_ = nullptr;
+
 InputBase::~InputBase() {
+  if (current_ == this) current_ = nullptr;
+}
+
+void InputBase::destroy_devices() {
   delete mouse_;
   delete keyboard_;
   delete gamepad_;
   delete touch_;
+  mouse_ = nullptr;
+  keyboard_ = nullptr;
+  gamepad_ = nullptr;
+  touch_ = nullptr;
 }
 
 void InputBase::initialize(const Config& c) {
