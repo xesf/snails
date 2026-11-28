@@ -11,3 +11,11 @@ add_library(brain STATIC
 )
 target_include_directories(brain PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(brain PUBLIC snails_flags)
+target_sources(brain PRIVATE
+  codec/crc32.cpp
+  codec/lz4.cpp
+  codec/inflate.cpp
+  codec/png.cpp
+  content/rec1.cpp
+  content/pack.cpp
+)

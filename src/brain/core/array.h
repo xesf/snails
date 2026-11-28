@@ -57,8 +57,17 @@ class Array {
     data_ = nd;
     cap_ = n;
   }
-  T& push(const T& v) { grow(); new (&data_[size_]) T(v); return data_[size_++]; }
-  T& push(T&& v) { grow(); new (&data_[size_]) T(move(v)); return data_[size_++]; }
+  // v may refer to an element of this array, so copy it before growing.
+  T& push(const T& v) {
+    if (size_ == cap_) { T tmp(v); grow(); new (&data_[size_]) T(move(tmp)); }
+    else new (&data_[size_]) T(v);
+    return data_[size_++];
+  }
+  T& push(T&& v) {
+    if (size_ == cap_) { T tmp(move(v)); grow(); new (&data_[size_]) T(move(tmp)); }
+    else new (&data_[size_]) T(move(v));
+    return data_[size_++];
+  }
   T& push() { grow(); new (&data_[size_]) T(); return data_[size_++]; }
   void pop() { BRAIN_ASSERT(size_ > 0); data_[--size_].~T(); }
   void resize(u32 n) {

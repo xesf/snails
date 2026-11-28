@@ -55,3 +55,10 @@ TEST(xna_math) {
   Color c = Color(200, 100, 50, 255) * 0.5f;
   CHECK(c == Color(100, 50, 25, 127));
 }
+
+TEST(array_push_own_element_while_growing) {
+  Array<String> a;
+  a.push(String("first"));
+  for (int i = 0; i < 1000; ++i) a.push(a[0]);  // reallocates while reading a[0]
+  CHECK(a.size() == 1001 && a[1000] == "first");
+}

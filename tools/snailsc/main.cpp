@@ -1,12 +1,16 @@
 // snailsc: the Snails content compiler (docs/PLAN.md section 5.3).
 //
-//   snailsc import-legacy <legacy-dir> <out-dir>   legacy XML data -> typed record JSON (verified)
-//   snailsc convert <in> <out>                     between .xdf/.xml (legacy XML), .bdf and .json
-//   snailsc dump <file>                            print a data file as record JSON
+//   snailsc import-legacy <legacy-dir> <src-dir>  legacy XML data -> typed record JSON (verified);
+//                                                images and shaders are copied unchanged
+//   snailsc build <src-dir> <out-dir>             sources -> .spk packs (verified)
+//   snailsc convert <in> <out>                    between .xdf/.xml (legacy XML), .bdf and .json
+//   snailsc dump <file> [asset-path]              print a data file, or a pack's contents
 
 #include <stdio.h>
 #include <string.h>
 
+#include "codec/codec.h"
+#include "content/pack.h"
 #include "core/file.h"
 #include "core/log.h"
 #include "data/record_io.h"
@@ -21,8 +25,12 @@ namespace {
 const char* const kLegacyDataExts[] = {
     ".xdf", ".ss", ".sd", ".fnt", ".fntProj", ".tut", ".scrConfig", ".saSol", ".customStage", ".customstage",
 };
-// Other legacy files: handled by later importers (images, audio, shaders, XNA sprite fonts).
-const char* const kLegacyOtherExts[] = {".png", ".mp3", ".ogg", ".fx", ".spritefont"};
+// Legacy files copied unchanged into the sources.
+const char* const kCopyExts[] = {".png", ".fx"};
+// Legacy files handled by later importers.
+const char* const kDeferredExts[] = {".mp3", ".ogg", ".spritefont"};
+// Editor-only sources, never packed.
+const char* const kEditorOnlyExts[] = {".fntProj.json", ".saSol.json"};
 
 bool has_ext(StrView path, const char* const* exts, size_t n) {
   for (size_t i = 0; i < n; ++i)
@@ -34,6 +42,20 @@ String parent_dir(StrView path) {
   for (u32 i = path.len; i > 0; --i)
     if (path[i - 1] == '/') return String(path.ptr, i - 1);
   return String(".");
+}
+
+// Asset path as the game names it: no extensions ("stages/ThemeA/ThemeA_01.xdf.json" -> "stages/ThemeA/ThemeA_01").
+String asset_path_of(StrView rel) {
+  u32 slash = 0;
+  for (u32 i = 0; i < rel.len; ++i)
+    if (rel[i] == '/') slash = i + 1;
+  for (u32 i = slash; i < rel.len; ++i)
+    if (rel[i] == '.') return String(rel.ptr, i);
+  return String(rel);
+}
+
+bool write_file(const String& path, const void* data, u32 size) {
+  return dir_create_all(parent_dir(path).c_str()) && file_write_atomic(path.c_str(), data, size);
 }
 
 bool load_record_file(const char* path, Record& out, String& err) {
@@ -51,15 +73,27 @@ bool load_record_file(const char* path, Record& out, String& err) {
   return record_load_xml_text(text, out, &err);
 }
 
-bool write_json(const char* path, const Record& rec, String& err) {
+bool write_json(const String& path, const Record& rec, String& err) {
   JsonValue v;
   if (!record_to_json(rec, v, &err)) return false;
   String text;
   json_write(v, text);
-  if (!dir_create_all(parent_dir(path).c_str()) || !file_write_atomic(path, text.c_str(), text.size())) {
-    err = "cannot write file";
+  if (!write_file(path, text.c_str(), text.size())) { err = "cannot write file"; return false; }
+  return true;
+}
+
+// Exact structural equality, used to verify binary encodings.
+bool records_identical(const Record& a, const Record& b) {
+  if (a.name != b.name.view() || a.fields.size() != b.fields.size() || a.children.size() != b.children.size())
     return false;
+  for (u32 i = 0; i < a.fields.size(); ++i) {
+    const FieldValue &x = a.fields[i].value, &y = b.fields[i].value;
+    if (a.fields[i].name != b.fields[i].name.view()) return false;
+    bool same_kind = x.type == y.type;
+    if (!same_kind || legacy::to_string(x) != legacy::to_string(y).view()) return false;
   }
+  for (u32 i = 0; i < a.children.size(); ++i)
+    if (!records_identical(a.children[i], b.children[i])) return false;
   return true;
 }
 
@@ -72,14 +106,25 @@ int cmd_import_legacy(const char* in_dir, const char* out_dir) {
     return 1;
   }
   TypingStats stats;
-  u32 imported = 0, failed = 0, deferred = 0, ignored = 0;
+  u32 imported = 0, copied = 0, failed = 0, deferred = 0, ignored = 0;
   for (const String& rel : files) {
+    String src = String::format("%s/%s", in_dir, rel.c_str());
+    if (has_ext(rel, kCopyExts, countof(kCopyExts))) {
+      Array<u8> bytes;
+      if (!file_read(src.c_str(), bytes) ||
+          !write_file(String::format("%s/%s", out_dir, rel.c_str()), bytes.data(), bytes.size())) {
+        BRAIN_LOG_ERROR("%s: copy failed", rel.c_str());
+        ++failed;
+      } else {
+        ++copied;
+      }
+      continue;
+    }
     if (!has_ext(rel, kLegacyDataExts, countof(kLegacyDataExts))) {
-      if (has_ext(rel, kLegacyOtherExts, countof(kLegacyOtherExts))) ++deferred;
+      if (has_ext(rel, kDeferredExts, countof(kDeferredExts))) ++deferred;
       else ++ignored;
       continue;
     }
-    String src = String::format("%s/%s", in_dir, rel.c_str());
     String dst = String::format("%s/%s.json", out_dir, rel.c_str());
     String err;
 
@@ -91,7 +136,7 @@ int cmd_import_legacy(const char* in_dir, const char* out_dir) {
     }
     Record typed = original;
     legacy_type_record(typed, stats);
-    if (!write_json(dst.c_str(), typed, err)) {
+    if (!write_json(dst, typed, err)) {
       BRAIN_LOG_ERROR("%s: %s", rel.c_str(), err.c_str());
       ++failed;
       continue;
@@ -109,12 +154,141 @@ int cmd_import_legacy(const char* in_dir, const char* out_dir) {
       ++imported;
     }
   }
-  printf("import-legacy: %u data files imported and verified, %u failed\n", imported, failed);
+  printf("import-legacy: %u data files imported and verified, %u files copied, %u failed\n", imported, copied,
+         failed);
   printf("  fields: %u typed, %u kept as text, %u not read by name in the C# code (kept as text)\n",
          stats.typed, stats.kept_string, stats.unknown_field);
-  printf("  %u image/audio/shader/font files left for the asset importers, %u other files ignored\n",
-         deferred, ignored);
+  printf("  %u audio/sprite-font files left for the asset importers, %u other files ignored\n", deferred, ignored);
   return failed ? 1 : 0;
+}
+
+// Pack group: one pack per theme (stage, art and sound content for that theme), "custom" for user
+// stages, "core" for everything else (docs/PLAN.md 5.2).
+String pack_group(StrView rel) {
+  static const char* const themes[] = {"ThemeA", "ThemeB", "ThemeC", "ThemeD"};
+  u32 start = 0;
+  for (u32 i = 0; i <= rel.len; ++i) {
+    if (i == rel.len || rel[i] == '/') {
+      StrView seg = rel.sub(start, i - start);
+      for (const char* t : themes)
+        if (seg.equals_nocase(t) || (seg.starts_with(t) && seg.len > 6 && seg[6] == '_')) {
+          String g("theme");
+          g.push(t[5]);
+          return g;
+        }
+      if (seg.equals_nocase("Custom")) return String("custom");
+      start = i + 1;
+    }
+  }
+  return String("core");
+}
+
+struct Group {
+  String name;
+  PackWriter writer;
+};
+
+int cmd_build(const char* src_dir, const char* out_dir) {
+  Array<String> files;
+  if (!dir_list_files(src_dir, files)) {
+    BRAIN_LOG_ERROR("cannot list %s", src_dir);
+    return 1;
+  }
+  Array<Group> groups;
+  u32 records = 0, textures = 0, skipped = 0, failed = 0;
+  for (const String& rel : files) {
+    bool is_record = rel.view().ends_with(".json") && !has_ext(rel, kEditorOnlyExts, countof(kEditorOnlyExts));
+    bool is_texture = rel.view().ends_with(".png");
+    if (!is_record && !is_texture) { ++skipped; continue; }
+
+    String src = String::format("%s/%s", src_dir, rel.c_str());
+    String err;
+    Array<u8> payload;
+    u32 type;
+    if (is_record) {
+      Record rec;
+      if (!load_record_file(src.c_str(), rec, err)) {
+        BRAIN_LOG_ERROR("%s: %s", rel.c_str(), err.c_str());
+        ++failed;
+        continue;
+      }
+      rec1_encode(rec, payload);
+      Record check;
+      if (!rec1_decode(payload.data(), payload.size(), check, &err) || !records_identical(rec, check)) {
+        BRAIN_LOG_ERROR("%s: REC1 encoding does not round-trip %s", rel.c_str(), err.c_str());
+        ++failed;
+        continue;
+      }
+      type = ASSET_REC1;
+      ++records;
+    } else {
+      Array<u8> bytes;
+      Image img;
+      if (!file_read(src.c_str(), bytes) || !png_decode(bytes.data(), bytes.size(), img, &err)) {
+        BRAIN_LOG_ERROR("%s: %s", rel.c_str(), err.empty() ? "cannot read" : err.c_str());
+        ++failed;
+        continue;
+      }
+      if (img.width > 0xFFFF || img.height > 0xFFFF) {
+        BRAIN_LOG_ERROR("%s: texture too large", rel.c_str());
+        ++failed;
+        continue;
+      }
+      premultiply_alpha(img);
+      u8 hdr[TEX1_HEADER_SIZE] = {(u8)img.width, (u8)(img.width >> 8), (u8)img.height, (u8)(img.height >> 8),
+                                  (u8)TexFormat::Rgba8Premultiplied, (u8)TexAddress::Clamp, (u8)TexFilter::Linear, 0};
+      for (u8 b : hdr) payload.push(b);
+      for (u8 b : img.rgba) payload.push(b);
+      type = ASSET_TEX1;
+      ++textures;
+    }
+
+    String group = pack_group(rel);
+    Group* g = nullptr;
+    for (Group& x : groups)
+      if (x.name == group.view()) g = &x;
+    if (!g) {
+      g = &groups.push();
+      g->name = group;
+    }
+    String path = asset_path_of(rel);
+    String other;
+    if (!g->writer.add(path, type, payload.data(), payload.size(), &other)) {
+      BRAIN_LOG_ERROR("%s: asset id collides with '%s' in pack '%s'", rel.c_str(), other.c_str(), group.c_str());
+      ++failed;
+    }
+  }
+  if (failed) {
+    printf("build: %u failed, no packs written\n", failed);
+    return 1;
+  }
+  for (Group& g : groups) {
+    Array<u8> bytes;
+    g.writer.finish(bytes);
+    String out = String::format("%s/%s.spk", out_dir, g.name.c_str());
+    if (!write_file(out, bytes.data(), bytes.size())) {
+      BRAIN_LOG_ERROR("cannot write %s", out.c_str());
+      return 1;
+    }
+    // Verify every entry decompresses.
+    PackReader reader;
+    String err;
+    if (!reader.open(bytes.data(), bytes.size(), &err)) {
+      BRAIN_LOG_ERROR("%s: %s", out.c_str(), err.c_str());
+      return 1;
+    }
+    Array<u8> tmp;
+    for (u32 i = 0; i < reader.count(); ++i)
+      if (!reader.read(reader.entry(i), tmp)) {
+        BRAIN_LOG_ERROR("%s: entry %.*s does not decompress", out.c_str(), (int)reader.entry(i).path.len,
+                        reader.entry(i).path.ptr);
+        return 1;
+      }
+    printf("  %-10s %4u assets  %8.1f KB\n", g.name.c_str(), g.writer.count(), bytes.size() / 1024.0);
+  }
+  printf("build: %u records, %u textures in %u packs (%u source files not packed)\n", records, textures,
+         groups.size(), skipped);
+  return 0;
 }
 
 int cmd_convert(const char* in, const char* out) {
@@ -126,7 +300,7 @@ int cmd_convert(const char* in, const char* out) {
   }
   StrView o(out);
   if (o.ends_with(".json")) {
-    if (!write_json(out, rec, err)) { BRAIN_LOG_ERROR("%s: %s", out, err.c_str()); return 1; }
+    if (!write_json(String(out), rec, err)) { BRAIN_LOG_ERROR("%s: %s", out, err.c_str()); return 1; }
     return 0;
   }
   if (o.ends_with(".bdf")) {
@@ -139,14 +313,9 @@ int cmd_convert(const char* in, const char* out) {
   return 1;
 }
 
-int cmd_dump(const char* path) {
-  Record rec;
-  String err;
-  if (!load_record_file(path, rec, err)) {
-    BRAIN_LOG_ERROR("%s: %s", path, err.c_str());
-    return 1;
-  }
+int print_record(const Record& rec) {
   JsonValue v;
+  String err;
   if (!record_to_json(rec, v, &err)) { BRAIN_LOG_ERROR("%s", err.c_str()); return 1; }
   String text;
   json_write(v, text);
@@ -154,12 +323,78 @@ int cmd_dump(const char* path) {
   return 0;
 }
 
+const char* type_name(u32 type, char buf[5]) {
+  for (int i = 0; i < 4; ++i) buf[i] = (char)(type >> (i * 8));
+  buf[4] = 0;
+  return buf;
+}
+
+int cmd_dump_pack(const char* path, const char* asset) {
+  Array<u8> bytes;
+  PackReader reader;
+  String err;
+  if (!file_read(path, bytes) || !reader.open(bytes.data(), bytes.size(), &err)) {
+    BRAIN_LOG_ERROR("%s: %s", path, err.empty() ? "cannot read" : err.c_str());
+    return 1;
+  }
+  char tn[5];
+  if (!asset) {
+    printf("%s: %u assets, content hash %08x\n", path, reader.count(), reader.content_hash());
+    for (u32 i = 0; i < reader.count(); ++i) {
+      const PackEntry& e = reader.entry(i);
+      printf("  %08x %s %8u -> %8u %s  %.*s\n", e.id, type_name(e.type, tn), e.size, e.raw_size,
+             e.codec == PackCodec::Lz4 ? "lz4" : "   ", (int)e.path.len, e.path.ptr);
+    }
+    return 0;
+  }
+  const PackEntry* e = reader.find(StrView(asset));
+  Array<u8> payload;
+  if (!e || !reader.read(*e, payload)) {
+    BRAIN_LOG_ERROR("%s: no asset '%s'", path, asset);
+    return 1;
+  }
+  if (e->type == ASSET_REC1) {
+    Record rec;
+    if (!rec1_decode(payload.data(), payload.size(), rec, &err)) { BRAIN_LOG_ERROR("%s", err.c_str()); return 1; }
+    return print_record(rec);
+  }
+  if (e->type == ASSET_TEX1) {
+    printf("texture %ux%u format %u\n", payload[0] | (payload[1] << 8), payload[2] | (payload[3] << 8), payload[4]);
+    return 0;
+  }
+  printf("asset type %s, %u bytes\n", type_name(e->type, tn), payload.size());
+  return 0;
+}
+
+int cmd_dump(const char* path, const char* asset) {
+  if (StrView(path).ends_with(".spk")) return cmd_dump_pack(path, asset);
+  if (StrView(path).ends_with(".png")) {
+    Array<u8> bytes;
+    Image img;
+    String err;
+    if (!file_read(path, bytes) || !png_decode(bytes.data(), bytes.size(), img, &err)) {
+      BRAIN_LOG_ERROR("%s: %s", path, err.empty() ? "cannot read" : err.c_str());
+      return 1;
+    }
+    printf("%ux%u rgba-crc32 %08x\n", img.width, img.height, crc32(img.rgba.data(), img.rgba.size()));
+    return 0;
+  }
+  Record rec;
+  String err;
+  if (!load_record_file(path, rec, err)) {
+    BRAIN_LOG_ERROR("%s: %s", path, err.c_str());
+    return 1;
+  }
+  return print_record(rec);
+}
+
 int usage() {
   fprintf(stderr,
           "usage:\n"
-          "  snailsc import-legacy <legacy-dir> <out-dir>\n"
+          "  snailsc import-legacy <legacy-dir> <src-dir>\n"
+          "  snailsc build <src-dir> <out-dir>\n"
           "  snailsc convert <in.xdf|.bdf|.json> <out.json|.bdf>\n"
-          "  snailsc dump <file>\n");
+          "  snailsc dump <file|pack.spk> [asset-path]\n");
   return 2;
 }
 
@@ -169,7 +404,8 @@ int main(int argc, char** argv) {
   if (argc < 2) return usage();
   StrView cmd(argv[1]);
   if (cmd == "import-legacy" && argc == 4) return cmd_import_legacy(argv[2], argv[3]);
+  if (cmd == "build" && argc == 4) return cmd_build(argv[2], argv[3]);
   if (cmd == "convert" && argc == 4) return cmd_convert(argv[2], argv[3]);
-  if (cmd == "dump" && argc == 3) return cmd_dump(argv[2]);
+  if (cmd == "dump" && (argc == 3 || argc == 4)) return cmd_dump(argv[2], argc == 4 ? argv[3] : nullptr);
   return usage();
 }
