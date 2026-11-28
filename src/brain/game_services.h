@@ -12,9 +12,16 @@ struct EngineSettings {  // the BrainSettings values used so far; filled in by t
   i32 explosion_particles = 6;
 };
 
+class ResourceManager;
+class GfxDevice;
+
 struct Services {
   DotNetRandom rand;  // BrainGame.Rand
   EngineSettings settings;
+  ResourceManager* resources = nullptr;  // BrainGame.ResourceManager
+  GfxDevice* device = nullptr;           // BrainGame.Graphics
+  i32 screen_width = 1280;               // BrainGame.ScreenWidth (the back buffer: PresentationNative size)
+  i32 screen_height = 720;
 };
 
 Services& services();

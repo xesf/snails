@@ -210,3 +210,61 @@ TEST(sprite_animation_queue_sequence) {
   CHECK(!q.active() && guard < 100);
   CHECK(a->current_frame == 0 && b->current_frame == 0);
 }
+
+#include "game_services.h"
+#include "graphics/camera.h"
+
+TEST(camera2d_transform) {
+  Camera2D cam;
+  cam.initialize();  // origin at (640, 360)
+  cam.position = Vector2(100.7f, 50.2f);
+  cam.update_transform();
+  // The camera position maps to the screen centre (positions truncated to whole pixels).
+  Vector2 p = cam.transform.transform(Vector2(100, 50));
+  CHECK(p == Vector2(640, 360));
+  cam.zoom(2);
+  cam.update_transform();
+  CHECK(cam.transform.transform(Vector2(110, 50)) == Vector2(660, 360));
+  cam.effects_blender.add(make_ref<ShakeEffect>(100, 10));
+  services().rand.reseed(5);
+  cam.update(step(16));
+  CHECK(cam.position == Vector2(100.7f, 50.2f));  // shake moves the virtual offset, never the position
+}
+
+TEST(render_mask_limits_drawing) {
+  SoftDevice dev(8, 8);
+  u8 shape[4 * 4];  // 2x2 sprite: left column opaque, right column transparent
+  const u8 px_on[4] = {255, 255, 255, 255}, px_off[4] = {0, 0, 0, 0};
+  for (int i = 0; i < 4; ++i) memcpy(&shape[i * 4], (i % 2 == 0) ? px_on : px_off, 4);
+  Sprite s;
+  s.texture = dev.create_texture(2, 2, shape);
+  Frame f;
+  f.rect = Rectangle(0, 0, 2, 2);
+  s.frames.push(f);
+  Matrix proj = Matrix::orthographic_off_center(0, 8, 8, 0, -1, 1);
+  RenderMask* mask = RenderMask::create_from_sprite(&s, proj);
+  mask->position = Vector2(2, 2);
+  dev.clear(Color(0, 0, 0, 255), true, true, 0);
+  mask->render(dev);
+  const u8 green[4] = {0, 255, 0, 255};
+  TextureId g = dev.create_texture(1, 1, green);
+  SpriteBatch sb(dev);
+  SpriteBatchState st;
+  st.transform = proj;
+  st.stencil = mask->state_mode();
+  st.stencil_ref = mask->state_ref();
+  sb.begin(st);
+  sb.draw(g, Rectangle(0, 0, 8, 8), nullptr, Color::white());
+  sb.end();
+  Array<u8> out;
+  u32 w, h;
+  dev.read_pixels(out, w, h);
+  u32 lit = 0;
+  for (u32 i = 0; i < 64; ++i) lit += out[i * 4 + 1] == 255;
+  // The shape lands at (1.5, 1.5)-(3.5, 3.5) after the extra half pixel: pixels 1-2 on each axis. The
+  // second column samples halfway between the opaque and the transparent texel (alpha 0.5), which passes
+  // the alpha test, as it did in the original. Nothing outside the shape is drawn.
+  CHECK(lit == 4);
+  CHECK(out[(1 * 8 + 1) * 4 + 1] == 255 && out[(3 * 8 + 3) * 4 + 1] == 0 && out[(0 * 8 + 0) * 4 + 1] == 0);
+  delete mask;
+}

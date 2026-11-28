@@ -43,6 +43,10 @@ class SpriteBatch {
             Vector2 origin = Vector2(), u8 effects = SPRITE_NONE);
 
   bool active() const { return active_; }
+  // Changing GraphicsDevice.SamplerStates[0] between draws of an Immediate batch: flushes, then
+  // later draws use the new addressing / filtering.
+  void set_sampler(Address address, Filter filter);
+  const SpriteBatchState& state() const { return state_; }
 
  private:
   void push_quad(TextureId tex, f32 x, f32 y, f32 w, f32 h, const Rectangle& src, u32 tex_w, u32 tex_h,

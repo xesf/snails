@@ -19,6 +19,13 @@ void SpriteBatch::end() {
   active_ = false;
 }
 
+void SpriteBatch::set_sampler(Address address, Filter filter) {
+  if (address == state_.address && filter == state_.filter) return;
+  flush();
+  state_.address = address;
+  state_.filter = filter;
+}
+
 void SpriteBatch::flush() {
   if (vertices_.empty()) return;
   DrawState ds;
