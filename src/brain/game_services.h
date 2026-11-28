@@ -33,6 +33,8 @@ struct Services {
   i32 game_time_multiplier = 1;      // BrainGame.GameTime.Multiplier
   bool game_active = true;           // BrainGame.IsGameActive
   f64 real_time_ms = 0;              // wall clock (the original's DateTime.Now), advanced by the engine
+  u32 rect_texture = 0;              // BrainGame.RectTexture: 1x1 white, for filled rectangles
+  class AchievementsManager* achievements = nullptr;  // BrainGame.AchievementsManager
 };
 
 Services& services();

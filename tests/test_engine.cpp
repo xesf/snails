@@ -576,3 +576,42 @@ TEST(settings_conditions_from_real_game_settings) {
   CHECK(mac.presentation_mode == "HD");
   CHECK(!mac.startup_screen_group.empty() && !mac.navigator_content_folder.empty());
 }
+
+#include "player/achievements.h"
+
+TEST(achievements_load_queue_and_callbacks) {
+  ContentLibrary lib;
+  if (!lib.load_all(SNAILS_CONTENT_DIR)) {
+    printf("  (skipped: no packs in %s)\n", SNAILS_CONTENT_DIR);
+    return;
+  }
+  SoftDevice dev(8, 8);
+  ResourceManager rm(dev, lib);
+  Services& sv = services();
+  ResourceManager* saved = sv.resources;
+  sv.resources = &rm;
+  language_manager::language_changed();
+  AchievementsManager am;
+  CHECK(am.load(rm, "achievements"));
+  CHECK(am.achievements().size() > 10);
+  BrainAchievement* first = am.achievements()[0];
+  CHECK(!first->description().empty() && first->trophy() != nullptr);
+  struct Counter {
+    i32 n = 0;
+    i32 hit() { return ++n; }
+  } counter;
+  i32 ev = first->event_type;
+  am.register_callback(ev, AchievementsManager::Callback::bind<Counter, &Counter::hit>(&counter));
+  CHECK(am.verify(ev) == 1 && counter.n == 1);
+  am.queue_achievement(ev);
+  am.queue_achievement(ev);  // not queued twice (SnailsiOS fix)
+  CHECK(am.verify(ev) == -1);  // queueing unregisters its callbacks
+  am.update(step(100));
+  CHECK(am.has_achievements_in_queue());
+  BrainGameTime long_step;
+  long_step.update(TimeSpan::from_ms(5001), TimeSpan::from_ms(5001));
+  am.update(long_step);
+  CHECK(!am.has_achievements_in_queue());
+  language_manager::language_changed();
+  sv.resources = saved;
+}
