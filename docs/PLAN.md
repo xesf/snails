@@ -26,10 +26,12 @@ Moved to later phases: dedicated source formats for sprites, fonts and UI screen
 - `snails-viewer`, which draws real pack content.
 - A top-level `Makefile`.
 
+- The original effects (Gaussian blur, gray blur, water waves) on both renderers.
+- The reference harness for the original game (`tools/reference`, `make reference`). It exports `SnailsGame` with `git archive`, so the original repository is never touched, then adds a fixed 1/60 s timestep, a seeded random generator, windowed mode, and screenshots at chosen frames.
+
 Still to do in phase 2:
 
-- The effects: blur, gray blur and water shaders.
-- The C# reference harness for pixel parity with the original. It needs mono, or another way to run the FNA build.
+- Build and run the reference harness. It needs mono, which is being installed.
 - Verifying the original's `TextFont` bitmap-font drawing. It arrives with the BrainEngine port in phase 3.
 
 ## 1. What we are porting

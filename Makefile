@@ -13,6 +13,9 @@ else
 BUILD_DIR ?= build
 endif
 ORIGINAL   ?= ../SnailsGame/Snails/Snails/Content
+SNAILSGAME ?= ../SnailsGame
+REF_DIR    := $(BUILD_DIR)/reference
+REF_SHOTS  ?= 60,180,300
 LEGACY     := assets/legacy
 SRC        := assets/src
 CONTENT    := $(BUILD_DIR)/content
@@ -23,7 +26,7 @@ JOBS       ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo
 GENERATOR := $(shell command -v ninja >/dev/null 2>&1 && echo "-G Ninja")
 
 .PHONY: all build configure test unit content import verify packs run run-soft compare golden \
-        release clean distclean help
+        reference reference-shots release clean distclean help
 
 all: build
 
@@ -43,6 +46,9 @@ help:
 	@echo "  make run-soft       viewer with the software renderer"
 	@echo "  make compare        render one frame with both renderers and diff them"
 	@echo "  make golden         rewrite tests/golden after an intended rendering change"
+	@echo "Original game (needs mono, x86_64)"
+	@echo "  make reference      export $(SNAILSGAME) (branch next), add the harness, build it"
+	@echo "  make reference-shots  run it deterministically, save frames $(REF_SHOTS) to $(REF_DIR)/shots"
 	@echo "Clean"
 	@echo "  make clean          remove build outputs (keeps the configured build directory)"
 	@echo "  make distclean      remove $(BUILD_DIR) entirely"
@@ -101,6 +107,14 @@ compare: build $(CONTENT)/core.spk
 golden: build
 	SNAILS_UPDATE_GOLDEN=1 $(BUILD_DIR)/tests/snails_tests golden
 	@echo "Check the images in tests/golden before committing them."
+
+# --- Original game (reference for parity checks) ---------------------------------------------------
+
+reference:
+	tools/reference/setup.sh $(SNAILSGAME) $(REF_DIR)
+
+reference-shots:
+	tools/reference/run.sh $(REF_DIR) $(REF_DIR)/shots $(REF_SHOTS)
 
 # --- Clean ---------------------------------------------------------------------------------------
 
