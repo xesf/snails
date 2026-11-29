@@ -7,7 +7,6 @@
 
 namespace snails {
 
-static const GameSettings& settings() { return *(const GameSettings*)services().brain_settings; }
 
 // --- StartupScreen -----------------------------------------------------------------------------------
 

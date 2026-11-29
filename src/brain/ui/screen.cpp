@@ -395,6 +395,8 @@ void ScreenGlobalCache::set_bool(StrView k, bool v) { Value& s = slot(k); s = Va
 void ScreenGlobalCache::set_string(StrView k, StrView v) { Value& s = slot(k); s = Value(); s.type = Value::Type::String; s.s = v; }
 void ScreenGlobalCache::set_object(StrView k, Ref<RefCounted> v) { Value& s = slot(k); s = Value(); s.type = Value::Type::Object; s.object = v; }
 
+void ScreenGlobalCache::set_vector2(StrView k, Vector2 v) { Value& s = slot(k); s = Value(); s.type = Value::Type::Vector2; s.v = v; }
+
 void ScreenGlobalCache::remove(StrView key) {
   for (u32 i = 0; i < items_.size(); ++i)
     if (items_[i].key == key) {
@@ -413,6 +415,11 @@ String ScreenGlobalCache::get_string(StrView k, StrView def) const {
 RefCounted* ScreenGlobalCache::get_object(StrView k) const {
   const Value* v = find(k);
   return v && v->type == Value::Type::Object ? v->object.get() : nullptr;
+}
+
+Vector2 ScreenGlobalCache::get_vector2(StrView k, Vector2 def) const {
+  const Value* v = find(k);
+  return v && v->type == Value::Type::Vector2 ? v->v : def;
 }
 
 // --- Cursors ---------------------------------------------------------------------------------------

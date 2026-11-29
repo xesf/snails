@@ -192,8 +192,9 @@ struct ScreensData {
 class ScreenGlobalCache {
  public:
   struct Value {
-    enum class Type : u8 { None, Int, Bool, String, Object } type = Type::None;
+    enum class Type : u8 { None, Int, Bool, String, Object, Vector2 } type = Type::None;
     i64 i = 0;
+    brain::Vector2 v;
     bool b = false;
     String s;
     Ref<RefCounted> object;
@@ -202,6 +203,7 @@ class ScreenGlobalCache {
   void set_bool(StrView key, bool v);
   void set_string(StrView key, StrView v);
   void set_object(StrView key, Ref<RefCounted> v);
+  void set_vector2(StrView key, Vector2 v);
   void remove(StrView key);
   void clear() { items_.clear(); }
   bool contains(StrView key) const { return find(key) != nullptr; }
@@ -209,6 +211,7 @@ class ScreenGlobalCache {
   bool get_bool(StrView key, bool def = false) const;
   String get_string(StrView key, StrView def = StrView()) const;
   RefCounted* get_object(StrView key) const;
+  Vector2 get_vector2(StrView key, Vector2 def = Vector2()) const;
 
  private:
   struct Item {

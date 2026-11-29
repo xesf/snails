@@ -3,6 +3,7 @@
 // The debug settings file (snails_debug_settings.xml, XMLDATAFILE_SUPPORT builds) is not ported.
 
 #include "consts.h"
+#include "game_services.h"
 #include "settings.h"
 
 namespace snails {
@@ -47,6 +48,9 @@ class GameSettings : public BrainSettings {
  protected:
   void initialize() override;
 };
+
+// SnailsGame.GameSettings: the loaded settings (set by SnailsGame::load_settings).
+inline GameSettings& settings() { return *(GameSettings*)services().brain_settings; }
 
 ThemeType parse_theme_type(StrView name, ThemeType def);
 u32 parse_language_types(StrView names);  // "English,Portuguese,..." (Enum.Parse of a [Flags] enum)
