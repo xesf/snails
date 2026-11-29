@@ -379,13 +379,35 @@ bool set_field(Field& f, StrView text) {
       else return false;
       return true;
     case FieldType::Str: f.value = FieldValue::str(text); return true;
-    default: return false;  // colours, vectors, times: read-only for now
+    case FieldType::TimeSpan: {  // "00:02:08", as the stage files write them
+      i64 ticks = 0;
+      if (!legacy::parse_timespan(text, ticks)) return false;
+      f.value = FieldValue::time_ticks(ticks);
+      return true;
+    }
+    default: return false;  // colours and vectors: read-only for now
   }
 }
 
 bool editable(FieldType t) {
   return t == FieldType::Int || t == FieldType::Long || t == FieldType::Float || t == FieldType::Double ||
-         t == FieldType::Bool || t == FieldType::Str;
+         t == FieldType::Bool || t == FieldType::Str || t == FieldType::TimeSpan;
+}
+
+// A property grid for a record's scalar fields; edits go back into the record and rebuild the stage.
+void edit_fields(editor::Ui& ui, Editor& ed, Record& r, bool stage_level) {
+  for (Field& f : r.fields) {
+    String value = legacy::to_string(f.value);
+    // The key guards against copied stage files (Levels.LoadStage); id and format name the file.
+    bool fixed = stage_level && (f.name == StrView("key") || f.name == StrView("id") || f.name == StrView("format"));
+    if (!ui.field(f.name, value, fixed || !editable(f.value.type))) continue;
+    if (set_field(f, value)) {
+      ed.changed();
+      ed.rebuild(false);
+    } else {
+      ed.status = String::format("'%s' is not a valid %s", value.c_str(), f.name.c_str());
+    }
+  }
 }
 
 Rectangle canvas_to_pixels(const Rectangle& r) {
@@ -464,6 +486,21 @@ int run_editor(int argc, char** argv) {
     const char* dot = strchr(s, '.');
     const char* eq = dot ? strchr(dot, '=') : nullptr;
     Record* r = dot ? ed.object_record(StrView(s, (u32)(dot - s))) : nullptr;
+    if (!r && dot) {  // a stage child: NAME.FIELD (goldMedalCriteria) or NAME/N.FIELD (Layers/1, Tools/2)
+      StrView name(s, (u32)(dot - s));
+      const char* slash = nullptr;
+      for (const char* c = s; c < dot; ++c)
+        if (*c == '/') slash = c;
+      for (Record& c : ed.doc.children) {
+        if (slash ? c.name == StrView(s, (u32)(slash - s)) : c.name == name) {
+          r = &c;
+          if (slash) {
+            u32 n = (u32)atoi(slash + 1);
+            r = n >= 1 && n <= c.children.size() ? &c.children[n - 1] : nullptr;
+          }
+        }
+      }
+    }
     Field* f = nullptr;
     if (r && eq)
       for (Field& fl : r->fields)
@@ -725,17 +762,16 @@ int run_editor(int argc, char** argv) {
       } else {
         // The stage's own fields: goal, snails, times, light, start-up camera...
         ui.label("Stage (click an object to edit it)", Color(255, 200, 40, 255));
-        for (Field& f : ed.doc.fields) {
-          String value = legacy::to_string(f.value);
-          // The key guards against copied stage files (Levels.LoadStage); id and format name the file.
-          bool fixed = f.name == StrView("key") || f.name == StrView("id") || f.name == StrView("format");
-          if (ui.field(f.name, value, fixed || !editable(f.value.type))) {
-            if (set_field(f, value)) {
-              ed.changed();
-              ed.rebuild(false);
-            } else {
-              ed.status = String::format("'%s' is not a valid %s", value.c_str(), f.name.c_str());
-            }
+        edit_fields(ui, ed, ed.doc, true);
+        // Medal criteria, layers and tools: the stage's child records.
+        for (Record& c : ed.doc.children) {
+          if (c.name == StrView("Objects") || c.name == StrView("Board")) continue;
+          ui.separator();
+          ui.label(c.name, Color(255, 200, 40, 255));
+          edit_fields(ui, ed, c, false);
+          for (u32 i = 0; i < c.children.size(); ++i) {
+            ui.label(String::format("%s %u", c.children[i].name.c_str(), i + 1), Color(170, 180, 200, 255));
+            edit_fields(ui, ed, c.children[i], false);
           }
         }
       }
