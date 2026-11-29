@@ -41,4 +41,16 @@ class BlinkEffect : public TransformEffect {
   bool visible_ = false;
 };
 
+class LiquidGravityEffect : public TransformEffect {
+ public:
+  explicit LiquidGravityEffect(f32 gravity) : gravity_(gravity) {}
+  void update(const BrainGameTime& t) override {
+    TransformEffect::update(t);
+    position = Vector3(0.0f, (f32)t.elapsed_game().total_ms() / 100.0f * gravity_, 0.0f);
+  }
+
+ private:
+  f32 gravity_;
+};
+
 }  // namespace snails

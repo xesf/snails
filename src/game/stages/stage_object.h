@@ -157,6 +157,7 @@ class StageObject : public RefCounted, public Object2D, public QuadtreeContainab
   virtual bool crate_tool_is_valid(const BoundingSquare& crate_bs);
   // Stage.GetTotalSnailsToRelease reads StageEntrance.TotalSnailsToRelease (0 for evil-snail entrances).
   virtual i32 snails_to_release_for_stats() const { return 0; }
+  virtual f32 get_depth(Vector2) const { return 0; }  // Liquid.GetDepth
 
   // IQuadtreeContainable
   bool should_test_collisions() const override { return !is_dead() && is_visible() && can_collide(); }
