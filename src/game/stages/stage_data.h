@@ -2,13 +2,16 @@
 // Port of SnailsEngine/Stages/StageData.cs: the templates every stage of a theme draws from (tiles,
 // objects, tools, layers, light sources, tile fragments), read from "stages/stagedata".
 // Maps keep the order of the data, as the original's Dictionary enumeration did.
-// Tools and light sources are kept as records until ToolObject and LightSource are ported.
+// Light sources are kept as records until LightSource is ported; tools not ported yet have no template.
 
 #include "stages/background_layer.h"
 #include "stages/board.h"
 #include "stages/stage_object.h"
 
+
 namespace snails {
+
+class ToolObject;
 
 class StageData {
  public:
@@ -27,6 +30,7 @@ class StageData {
   Ref<StageObject> object_no_initialize(StrView id) const;
   Ref<StageObject> object(StrView id) const;  // clone, LoadContent, Initialize
   const Record* tool_record(StrView id) const;
+  const ToolObject* tool(StrView id) const;  // GetTool; null for tools not ported yet
   const Record* light_source_record(StrView id) const;
   Ref<SnailsBackgroundLayer> layer(StrView id) const;
   const Sprite* fragment_sprite(i32 style) const { return fragments_.fragment_sprite(style); }
@@ -39,6 +43,7 @@ class StageData {
   StrMap<i32> object_index_;
   Array<const Record*> tools_, lights_;
   StrMap<i32> tool_index_, light_index_;
+  Array<ToolObject*> tool_objects_;  // parallel to tools_
   Array<Ref<SnailsBackgroundLayer>> layers_;
   StrMap<i32> layer_index_;
   TileFragments fragments_;

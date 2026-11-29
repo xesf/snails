@@ -6,7 +6,7 @@
 //                                  DIR/frame_NNNNN.png every K frames (and the last one). --click
 //                                  presses the left mouse button at frame F on (X, Y) in 1280 x 720
 //                                  coordinates, for scripted checks; --move F,X,Y only moves it.
-//                                  --stage THEME:N renders that stage directly (development view).
+//                                  --stage THEME:N starts that stage (also without --headless).
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +24,8 @@
 #include "snails_game.h"
 #include "stages/levels.h"
 #include "stages/stage.h"
+#include "consts.h"
+#include "ui/screen.h"
 
 using namespace brain;
 using namespace snails;
@@ -79,6 +81,24 @@ LanguageCode system_language() {
   return language_manager::default_system_language(plat::preferred_language());
 }
 
+// --stage THEME:N: straight to that stage, through StageStart and Gameplay as the stage panel does.
+bool start_stage(const char* spec) {
+  char theme_name[16] = {};
+  i32 nr = 1;
+  Levels* levels = sscanf(spec, "%15[^:]:%d", theme_name, &nr) >= 1 ? Levels::load() : nullptr;
+  const LevelStage* ls = levels ? levels->find_stage_info(parse_theme_type(theme_name, ThemeType::ThemeA), nr) : nullptr;
+  if (!ls) {
+    BRAIN_LOG_ERROR("could not find stage %s", spec);
+    return false;
+  }
+  Levels::current_level_stage = ls;
+  ScreenNavigator* nav = services().navigator;
+  nav->global_cache.set_bool(global_cache_keys::SHOW_TIP_ON_LOADING, false);
+  nav->global_cache.set_bool(global_cache_keys::STAGE_START_SHOW_STAGE_INFO, false);
+  nav->navigate_to("InGame", "StageStart");
+  return true;
+}
+
 int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const char* out_dir, const Array<Click>& clicks,
                  const char* stage_spec) {
   const u32 W = 1280, H = 720;
@@ -100,21 +120,6 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
   p.language = LanguageCode::en;
   if (!game.initialize(p)) return 1;
   dir_create_all(out_dir);
-  // --stage THEME:N renders that stage directly (a development view until the in-game screens exist).
-  Stage* stage = nullptr;
-  if (stage_spec) {
-    char theme_name[16] = {};
-    i32 nr = 1;
-    if (sscanf(stage_spec, "%15[^:]:%d", theme_name, &nr) >= 1) {
-      ThemeType theme = parse_theme_type(theme_name, ThemeType::ThemeA);
-      if (Levels* levels = Levels::load()) stage = levels->load_stage(theme, nr);
-    }
-    if (!stage) {
-      BRAIN_LOG_ERROR("could not load stage %s", stage_spec);
-      return 1;
-    }
-    stage->start();
-  }
   FixedTicker ticker;
   for (i32 f = 0; f < frames; ++f) {
     src.m.left = false;
@@ -125,23 +130,10 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
         src.m.left = c.press;
       }
     u32 n = ticker.advance(1.0 / 60);
-    if (stage) {
-      // The StageStart screen ends the startup phase; until it is ported, end it after one second.
-      if (f == 60 && stage->state == Stage::StageState::Startup) stage->startup_ended();
-      for (u32 i = 0; i < n; ++i) {
-        TimeSpan dt = ticker.next_tick_length();
-        BrainGameTime t;
-        t.update(dt, dt);
-        stage->update(t);
-      }
-      dev.set_render_target(BACKBUFFER);
-      dev.clear(Color::black(), true, true, 0);
-      stage->draw();
-    } else {
-      for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
-      dev.set_render_target(BACKBUFFER);
-      game.draw();
-    }
+    for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
+    if (f == 0 && stage_spec && !start_stage(stage_spec)) return 1;  // after the startup navigation
+    dev.set_render_target(BACKBUFFER);
+    game.draw();
     if ((shot_every > 0 && f % shot_every == 0) || f == frames - 1) {
       String path = String::format("%s/frame_%05d.png", out_dir, f);
       if (!write_png(path.c_str(), dev.backbuffer_pixels(), W, H)) BRAIN_LOG_ERROR("could not write %s", path.c_str());
@@ -150,7 +142,7 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
   return 0;
 }
 
-int run_window(const ContentLibrary& lib) {
+int run_window(const ContentLibrary& lib, const char* stage_spec) {
   GfxDevice& dev = *plat::gfx_device();
   plat::PlatformInputSource src;
   Mixer mixer(48000);
@@ -169,6 +161,7 @@ int run_window(const ContentLibrary& lib) {
     return 1;
   }
   game.set_fullscreen = Delegate<void(bool)>::from(plat::set_fullscreen);
+
   FixedTicker ticker;
   f64 last = plat::time_seconds();
   while (plat::poll_events() && !game.exiting()) {
@@ -182,6 +175,10 @@ int run_window(const ContentLibrary& lib) {
     u32 n = ticker.advance(now - last);
     last = now;
     for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
+    if (stage_spec && n > 0) {  // after the startup navigation
+      if (!start_stage(stage_spec)) break;
+      stage_spec = nullptr;
+    }
     dev.begin_frame();
     dev.set_render_target(BACKBUFFER);
     dev.clear(Color::black(), true, true, 0);  // the bars around the viewport
@@ -230,7 +227,7 @@ int main(int argc, char** argv) {
     if (!headless) plat::shutdown();
     return 1;
   }
-  int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, stage_spec) : run_window(lib);
+  int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, stage_spec) : run_window(lib, stage_spec);
   if (!headless) plat::shutdown();
   return rc;
 }

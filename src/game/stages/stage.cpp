@@ -3,10 +3,16 @@
 #include <math.h>
 
 #include "audio/audio_managers.h"
+#include "core/log.h"
+#include "tool_objects/tool_object.h"
 #include "configuration/game_settings.h"
 #include "resources/resource_manager.h"
 #include "snails_game.h"
 #include "stage_objects/snail.h"
+#include "screens/gameplay_screen.h"
+#include "stages/gameplay_input.h"
+#include "stages/hud/stage_hud.h"
+#include "stages/stage_cursor.h"
 #include "stages/stage_data.h"
 #include "stages/stage_object.h"
 
@@ -31,7 +37,7 @@ static void remove_value(Array<T>& a, const T& v) {
 
 Stage::Stage(const LevelStage& ls)
     : level_stage(ls), gold_medal_criteria(this), silver_medal_criteria(this), bronze_medal_criteria(this), board_(new Board()),
-      camera_(this) {
+      hud_(new StageHUD()), cursor_(new StageCursor()), camera_(this) {
   current_ = this;
   stage_area_ = BoundingSquare(Vector2(), Vector2((f32)services().screen_width, (f32)services().screen_height));
   hud_center_ = Vector2((f32)services().screen_width / 2, (f32)services().screen_height / 2);
@@ -44,6 +50,8 @@ Stage::~Stage() {
   objects.clear();
   objects_add.clear();
   graveyard_.clear();
+  delete hud_;
+  delete cursor_;
   delete board_;
   if (current_ == this) current_ = nullptr;
 }
@@ -53,7 +61,9 @@ SpriteBatch& Stage::sprite_batch() const { return *services().sprite_batch; }
 Color Stage::shadow_color() const { return Levels::current_theme_settings ? Levels::current_theme_settings->shadow_color : Color(); }
 
 void Stage::set_mission_state(MissionStateType s) {
-  if (mission_state_ != s) mission_state_ = s;  // StageHUD.MissionStateChanged, with the HUD
+  if (mission_state_ == s) return;
+  mission_state_ = s;
+  hud_->mission_state_changed();
 }
 
 Vector2 Stage::startup_camera_poi() const {
@@ -61,9 +71,12 @@ Vector2 Stage::startup_camera_poi() const {
 }
 
 void Stage::initialize() {
+  if (time_multiplier) *time_multiplier = NORMAL_TIME_MULTIPLIER;
   stats = StageStats();
   stats.set_num_snails_to_save(level_stage.snails_to_save);
   if (level_stage.goal == GoalType::TimeAttack) stats.timer = level_stage.target_time;
+  hud_->initialize();
+  cursor_->initialize();
   camera_.initialize();
   if (SnailsGame* g = SnailsGame::instance()) g->set_active_camera(&camera_);
   for (const Ref<SnailsBackgroundLayer>& l : layers) l->initialize();
@@ -84,6 +97,10 @@ void Stage::initialize() {
 }
 
 void Stage::load_content() {
+  hud_->load_content();
+  cursor_->load_content();
+  stage_area_ = hud_->stage_area;
+  hud_center_ = hud_->hud_center;
   board_->load_content();
   stats.set_num_snails_to_release(total_snails_to_release());
   for (const Ref<SnailsBackgroundLayer>& l : layers) l->load_content(*services().resources);
@@ -110,11 +127,19 @@ void Stage::start() {
     camera_.center_in_stage();
   }
   state = StageState::Startup;
+  hud_->show_incoming_message(IncomingMessage::MessageType::ClickToStart);
 }
 
 void Stage::startup_ended() {
   state = StageState::Playing;
   set_mission_state(MissionStateType::Running);
+  hud_->on_stage_started();
+  switch (level_stage.goal) {
+    case GoalType::SnailDelivery: hud_->show_incoming_message(IncomingMessage::MessageType::DeliveryStart); break;
+    case GoalType::SnailKiller: hud_->show_incoming_message(IncomingMessage::MessageType::SnailKillerStart); break;
+    case GoalType::SnailKing: hud_->show_incoming_message(IncomingMessage::MessageType::SnailKingStart); break;
+    case GoalType::TimeAttack: hud_->show_incoming_message(IncomingMessage::MessageType::TimeAttackStart); break;
+  }
   camera_.stage_startup_zoom_in(startup_camera_poi());
   for (const Ref<StageObject>& o : objects) o->stage_startup_phase_ended();
 }
@@ -129,11 +154,17 @@ void Stage::update_mission_state(const BrainGameTime& t) {
       if (prev != mission_state_) {
         if (mission_state_ == MissionStateType::Completed) {
           if (stage_completed_sound_) stage_completed_sound_->play();
+          hud_->show_incoming_message(IncomingMessage::MessageType::MissionCompleted);
           stage_completed_delay_ = stats.num_snails_active() > 0 ? STAGE_COMPLETION_DELAY_MORE_SNAILS : STAGE_COMPLETION_DELAY;
+          hud_->stop_timer();
           stats.time_taken = stats.timer;
           if (level_stage.goal == GoalType::TimeAttack) stats.time_taken = TimeSpan{level_stage.target_time.ticks - stats.timer.ticks};
         } else if (mission_state_ == MissionStateType::Failed) {
+          hud_->show_incoming_message(mission_failed_reason_ == MissionFailedReasonType::TimeExpired
+                                          ? IncomingMessage::MessageType::TimeIsUp
+                                          : IncomingMessage::MessageType::MissionFailed);
           stage_completed_delay_ = STAGE_FAILED_DELAY;
+          hud_->stop_timer();
           state = StageState::Ended;
         }
       }
@@ -144,15 +175,41 @@ void Stage::update_mission_state(const BrainGameTime& t) {
   }
 }
 
+void Stage::handle_events(const BrainGameTime&) {
+  GameplayInput* in = gameplay_input;
+  if (!in) return;
+  Vector2 offset;
+  if (settings().use_keyboard) {
+    if (in->is(gameplay_buttons::CameraUp)) offset.y -= 5;
+    if (in->is(gameplay_buttons::CameraDown)) offset.y += 5;
+    if (in->is(gameplay_buttons::CameraLeft)) offset.x -= 5;
+    if (in->is(gameplay_buttons::CameraRight)) offset.x += 5;
+  } else if (settings().use_gamepad && in->camera_motion()) {
+    offset.x += in->camera_motion_position.x * 7;
+    offset.y += in->camera_motion_position.y * -7;  // y up on the stick
+  }
+  if (offset != Vector2()) camera_.move_by_offset(offset);
+  if (in->action_pause() && !hud_->control_buttons_visible()) pause_game();
+}
+
 void Stage::update(const BrainGameTime& t) {
   if (state == StageState::Startup) {
+    hud_->update_incoming_message(t);
+    if (gameplay_input) {
+      cursor_->controller_events(t);
+      cursor_->update(t);
+    }
     camera_.update(t);
     board_->update(t);
     for (const Ref<SnailsBackgroundLayer>& l : layers) l->update(&t, false);
     return;
   }
   update_mission_state(t);
-  camera_.update(t);
+  hud_->update(t);
+  if (gameplay_input) {
+    cursor_->controller_events(t);
+    cursor_->update(t);
+  }
   for (const Ref<SnailsBackgroundLayer>& l : layers) l->update(&t, true);
   board_->update(t);
   for (u32 i = 0; i < objects.size(); ++i) objects[i]->update(t);  // indices: updates may append
@@ -161,6 +218,7 @@ void Stage::update(const BrainGameTime& t) {
   for (u32 i = 0; i < snails.size(); ++i) snails[i]->after_update(t);
   for (ParticlesEffect* p : particles)
     if (!p->ended) p->update(t);
+  camera_.update(t);
   process_objects_to_remove();
   process_particles_to_remove();
   process_objects_to_add();
@@ -210,7 +268,15 @@ void Stage::draw() {
   draw_objects(false, false);
   sprite_batch().end();
   draw_layers(LayerType::Foreground);
-  // LightManager.Draw, StageHUD.Draw and Cursor.Draw come with those systems.
+  // LightManager.Draw comes with the lights.
+  SpriteBatchState st;  // Begin(Immediate, AlphaBlend, CurrentSampler, null, null, BrainGame.RenderEffect)
+  st.sort = SpriteSortMode::Immediate;
+  st.blend = BlendMode::AlphaBlend;
+  st.transform = services().render_transform;
+  sprite_batch().begin(st);
+  hud_->draw(sprite_batch());
+  cursor_->draw();
+  sprite_batch().end();
 }
 
 void Stage::draw_for_thumbs() {
@@ -427,12 +493,31 @@ void Stage::send_explosion_notification(Explosion* e) {
   }
 }
 
+void Stage::toggle_time_warp() {
+  if (in_time_warp) {
+    in_time_warp = false;
+    if (services().samples) services().samples->change_playing_pitch(0);
+    if (time_multiplier) *time_multiplier = NORMAL_TIME_MULTIPLIER;
+  } else {
+    if (time_multiplier) *time_multiplier = TIME_WARP_MULTIPLIER;
+    in_time_warp = true;
+    if (services().samples) services().samples->change_playing_pitch(0.7f);
+  }
+  if (state == StageState::Startup) startup_ended();
+  hud_->time_warp_changed();
+}
+
 void Stage::pause_game() {
   if (is_paused) return;
   is_paused = true;
   if (services().samples) services().samples->pause_all();
   if (services().music) services().music->pause_music();
+  if (GameplayScreen* g = GameplayScreen::instance()) g->pop_up(screen_type_name(ScreenType::InGameOptions), false);
 }
+
+void Stage::snails_stage_stats_changed() { hud_->snails_stage_stats_changed(); }
+
+i32 Stage::unused_tools_count() const { return hud_->tools_menu.total_tools(); }
 
 void Stage::resume_game() {
   is_paused = false;
@@ -452,13 +537,28 @@ void Stage::end_mission() {
   if (services().samples) services().samples->stop_all();
   compute_stage_score();
   if (SnailsGame* g = SnailsGame::instance()) g->profiles().save();
-  // Navigation to StageCompleted / MissionFailed comes with the in-game screens.
   state = StageState::Ended;
+  GameplayScreen* g = GameplayScreen::instance();
+  if (!g) return;  // the --stage development view
+  if (mission_state_ == MissionStateType::Completed) {
+    g->navigate_to(screen_type_name(ScreenType::StageCompleted));
+  } else {
+    g->navigator()->global_cache.set_int(global_cache_keys::MISSION_FAILED_REASON, (i64)mission_failed_reason_);
+    g->navigate_to(screen_type_name(ScreenType::MissionFailed));
+  }
 }
 
 void Stage::restart_mission() {
   if (services().samples) services().samples->stop_all();
   if (services().music) services().music->fade_music(0, 500);
+  GameplayScreen* g = GameplayScreen::instance();
+  if (!g) return;
+  ScreenGlobalCache& c = g->navigator()->global_cache;
+  c.set_bool(global_cache_keys::SHOW_TIP_ON_LOADING, false);
+  c.set_bool(global_cache_keys::STAGE_START_SHOW_STAGE_INFO, false);
+  c.set_bool(global_cache_keys::STAGE_START_SHOW_XBOX_HELP, false);
+  c.set_int(global_cache_keys::STAGE_START_SCREEN_CALLER, (i64)ScreenType::Gameplay);
+  g->navigate_to(screen_type_name(ScreenType::StageStart), ScreenTransitions::leafs_closing, Ref<Transition>());
 }
 
 i32 Stage::coin_points() const {
@@ -512,7 +612,9 @@ void Stage::compute_stage_score() {
 }
 
 void Stage::game_lost_focus() {
-  if (settings().pause_game_when_focus_lost) pause_game();
+  if (!settings().pause_game_when_focus_lost) return;
+  cursor_->game_lost_focus();
+  pause_game();
 }
 
 void Stage::init_from_record(const Record& r) {
@@ -538,12 +640,22 @@ void Stage::init_from_record(const Record& r) {
   startup_topics_string = r.get_string("startupTutorialTopics");
   startup_center = Vector2((f32)r.get_int("startupCenterX", 0), (f32)r.get_int("startupCenterY", 0));
   background_layers_offset = Vector2((f32)r.get_int("backLayersOffsetX", 0), (f32)r.get_int("backLayersOffsetY", 0));
-  // Tools ("Tools\\Tool") come with ToolObject.
+  Array<const Record*> list;
+  r.select("Tools\\Tool", list);
+  for (const Record* tr : list) {
+    const ToolObject* tmpl = stage_data().tool(tr->get_string("id"));
+    ToolObject* tool = tmpl ? tmpl->clone() : nullptr;
+    if (!tool) {
+      BRAIN_LOG_WARN("tool %s is not available yet", tr->get_string("id").c_str());
+      continue;
+    }
+    tool->init_from_record(*tr);
+    hud_->tools_menu.add_tool(tool);
+  }
   delete board_;
   board_ = new Board();
   if (const Record* b = r.select_record("Board")) board_->init_from_record(*b);
   with_liquids = false;
-  Array<const Record*> list;
   r.select("Objects\\Object", list);
   for (const Record* orec : list) {
     Ref<StageObject> obj = stage_data().object_no_initialize(orec->get_string("id"));

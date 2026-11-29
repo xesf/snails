@@ -1,5 +1,7 @@
 #include "stages/stage_data.h"
 
+#include "tool_objects/tool_object.h"
+
 #include "core/log.h"
 #include "resources/resource_manager.h"
 #include "stage_objects/stage_object_factory.h"
@@ -9,6 +11,7 @@ namespace snails {
 
 StageData::~StageData() {
   for (Tile* t : tiles_) delete t;
+  for (ToolObject* t : tool_objects_) delete t;
 }
 
 template <typename T>
@@ -52,7 +55,17 @@ void StageData::init_from_record(const Record& r) {
     index_set(object_index_, objects_, o->id, o);
   }
   r.select("Tools\\Tool", list);
-  for (const Record* tr : list) index_set(tool_index_, tools_, tr->get_string("id"), tr);
+  for (const Record* tr : list) {
+    ToolObject* tool = ToolObject::create(parse_tool_object_type(tr->get_string("type")));
+    if (tool) tool->init_from_record(*tr);
+    if (i32* i = tool_index_.find(tr->get_string("id"))) {
+      delete tool_objects_[(u32)*i];
+      tool_objects_[(u32)*i] = tool;
+    } else {
+      tool_objects_.push(tool);
+    }
+    index_set(tool_index_, tools_, tr->get_string("id"), tr);
+  }
   r.select("LightSources\\LightSource", list);
   for (const Record* lr : list) index_set(light_index_, lights_, lr->get_string("id"), lr);
   if (const Record* frag = r.select_record("TileFragments")) fragments_.init_from_record(*frag);
@@ -104,7 +117,8 @@ void StageData::load_content(ThemeType theme) {
     }
     if (o->preload()) o->load_content();
   }
-  // Tools load their content when ToolObject is ported.
+  for (ToolObject* t : tool_objects_)
+    if (t) t->load_content();
   fragments_.load_content();
 }
 
@@ -143,6 +157,11 @@ Ref<StageObject> StageData::object(StrView id) const {
     o->initialize();
   }
   return o;
+}
+
+const ToolObject* StageData::tool(StrView id) const {
+  const i32* i = tool_index_.find(id);
+  return i ? tool_objects_[(u32)*i] : nullptr;
 }
 
 const Record* StageData::tool_record(StrView id) const {

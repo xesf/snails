@@ -5,8 +5,8 @@
 // to a graveyard that lives as long as the stage, so the raw pointers other objects keep (links, explosion
 // sources, draw lists) never dangle within a frame.
 //
-// Systems not ported yet (HUD, cursor, lights, sounds, tutorial, tools, gameplay screen) are absent:
-// the calls into them are skipped, and the HUD's stage area defaults to the whole screen.
+// Systems not ported yet (lights, stage sound, tutorial, gameplay recorder) are absent: the calls into
+// them are skipped. Without a gameplay input (the --stage development view) the cursor does nothing.
 
 #include "audio/audio_managers.h"
 #include "stages/background_layer.h"
@@ -22,6 +22,9 @@ class StageObject;
 class Snail;
 enum class WalkDirection : i8;
 class Explosion;
+class GameplayInput;
+class StageCursor;
+class StageHUD;
 
 class Stage {
  public:
@@ -65,6 +68,8 @@ class Stage {
   Array<StageObject*> background_objects_draw_list, foreground_objects_draw_list, foreground_water_draw_list;
   Array<ParticlesEffect*> particles;
   bool is_paused = false;
+  f32* time_multiplier = nullptr;  // GameplayScreen.Instance.TimeMultiplier, when there is one
+  GameplayInput* gameplay_input = nullptr;  // Stage.Input (GameplayScreen.Instance.Input)
   Vector2 background_layers_offset;
   bool has_water = false;
   bool fire_is_playing = false;
@@ -88,6 +93,9 @@ class Stage {
   void set_mission_state(MissionStateType s);
   Vector2 startup_camera_poi() const;
   const BoundingSquare& stage_area() const { return stage_area_; }  // StageHUD._stageArea
+  StageHUD& hud() { return *hud_; }
+  StageCursor& cursor() { return *cursor_; }
+  GameplayInput* input() const { return gameplay_input; }
   Vector2 hud_center() const { return hud_center_; }
 
   void initialize();
@@ -96,6 +104,7 @@ class Stage {
   void on_open_transition_ended();
   void start();
   void startup_ended();
+  void handle_events(const BrainGameTime& t);
   void update(const BrainGameTime& t);
   void draw();
   void draw_for_thumbs();
@@ -114,6 +123,7 @@ class Stage {
   void remove_object_links(StageObject* obj);
   void dispose_object(StageObject* obj);
   void send_explosion_notification(Explosion* e);
+  void toggle_time_warp();
   void pause_game();
   void resume_game();
   void quit_stage();
@@ -123,7 +133,9 @@ class Stage {
   i32 time_points() const;
   i32 snails_delivered_points(i32& total_snails) const;
   i32 total_seconds_below_target_time() const;
-  void snails_stage_stats_changed() {}  // StageHUD.SnailsStageStatsChanged, with the HUD
+  void snails_stage_stats_changed();
+  i32 unused_tools_count() const;
+  i32 unused_tools_points() const { return unused_tools_count() * BONUS_UNUSED_TOOL; }
   void snail_king_delivered() { stats.snail_king_delivered = true; }
   void increment_build_nr() { build_nr++; }
   StageObject* object_by_id(StrView uid) const;
@@ -143,6 +155,8 @@ class Stage {
 
   static Stage* current_;
   Board* board_;
+  StageHUD* hud_;
+  StageCursor* cursor_;
   InGameCamera camera_;
   MissionStateType mission_state_ = MissionStateType::None;
   MissionFailedReasonType mission_failed_reason_ = MissionFailedReasonType::Incomplete;
