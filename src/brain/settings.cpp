@@ -16,8 +16,10 @@ String BrainSettings::navigator_control_content_folder() const {
 }
 
 const Record* BrainSettings::value_record(StrView section, StrView name, bool required) const {
-  const Record* sec = root_ ? root_->child(section) : nullptr;
-  const Record* r = sec ? sec->child(name) : nullptr;
+  // SelectRecord(section + "\\" + name): the section name is not checked, so a setting is found in the
+  // first section that has it (ShowTheInstructionBar, read from Game, lives under Debug).
+  String path = String::format("%.*s\\%.*s", (int)section.len, section.ptr, (int)name.len, name.ptr);
+  const Record* r = root_ ? root_->select_record(path) : nullptr;
   if (!r || !r->field("value")) {
     if (required)
       BRAIN_LOG_ERROR("Settings with name [%.*s] does not exist in the game settings file", (int)name.len, name.ptr);

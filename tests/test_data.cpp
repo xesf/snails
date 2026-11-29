@@ -203,3 +203,20 @@ TEST(record_bdf_legacy_player_profile) {
   record_save_bdf(profile, again);
   CHECK(again.size() == bytes.size() && memcmp(again.data(), bytes.data(), bytes.size()) == 0);
 }
+
+TEST(record_select_record_ignores_leading_segments) {
+  // DataFileRecordList.SelectRecord only matches the last segment, at the path's depth.
+  Record root;
+  root.name = "GameSettings";
+  Record& engine = root.add_child("Engine");
+  engine.add_child("UseMouse").add("value", FieldValue::str("true"));
+  root.add_child("Game").add_child("ShowCursor").add("value", FieldValue::str("true"));
+  root.children[1].add_child("UseMouse").add("value", FieldValue::str("false"));
+  root.add_child("Debug").add_child("ShowTheInstructionBar").add("value", FieldValue::str("false"));
+  const Record* r = root.select_record("Game\\ShowTheInstructionBar");
+  CHECK(r && r->name == "ShowTheInstructionBar");       // found under Debug
+  r = root.select_record("Game\\UseMouse");
+  CHECK(r && r->get_string("value") == "true");        // the first section in file order wins
+  CHECK(root.select_record("Game") != nullptr && root.select_record("Missing\\X") == nullptr);
+  CHECK(root.select_first("Game\\ShowTheInstructionBar") == nullptr);  // SelectRecords checks every segment
+}

@@ -70,6 +70,9 @@ class Record {
   // ("Frames\\Frame" = every Frame child of every Frames child), in document order.
   void select(StrView path, Array<const Record*>& out) const;
   const Record* select_first(StrView path) const;
+  // DataFileRecord.SelectRecord (singular), quirk included: every path segment but the last is ignored,
+  // so "Game\\X" finds the first X two levels down under any child, in file order.
+  const Record* select_record(StrView path) const;
 
   // GetFieldValue<T>(name, default). ok (optional) is false when the field exists but cannot be
   // converted; the C# code threw in that case.

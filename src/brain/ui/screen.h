@@ -147,6 +147,12 @@ class UIScreen : public Screen, public UIParent {
   void suspend_draw() { end_draw(); }
   void resume_draw() { begin_draw(last_blend_); }
   void draw_controls();
+  // NativeResolution / FromNativeResolution: between the settings' NativeScreen size and the back buffer.
+  Vector2 native_resolution(Vector2 v) const;
+  Size native_resolution(Size s) const;
+  f32 from_native_resolution_x(f32 v) const;
+  f32 from_native_resolution_y(f32 v) const;
+  Vector2 from_native_resolution(Vector2 v) const { return Vector2(from_native_resolution_x(v.x), from_native_resolution_y(v.y)); }
 
  protected:
   Color content_color(StrView name, Color def) const;
