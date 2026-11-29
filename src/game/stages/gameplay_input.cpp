@@ -113,7 +113,7 @@ void GameplayInput::update(const BrainGameTime& t) {
     if (mouse()->down(MOUSE_LEFT) && keyboard()->control_down()) game_buttons |= b::PanMapStarted;
     if (mouse()->released(MOUSE_LEFT) && keyboard()->control_down()) game_buttons |= b::PanMapEnded;
   }
-  (void)t;
+  if (on_after_update) on_after_update(*this, t);
 }
 
 }  // namespace snails

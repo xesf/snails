@@ -5,7 +5,7 @@
 // to a graveyard that lives as long as the stage, so the raw pointers other objects keep (links, explosion
 // sources, draw lists) never dangle within a frame.
 //
-// Systems not ported yet (stage sound, gameplay recorder) are absent: the calls into
+// Systems not ported yet (stage sound) are absent: the calls into
 // them are skipped. Without a gameplay input (the --stage development view) the cursor does nothing.
 
 #include "audio/audio_managers.h"
@@ -13,6 +13,7 @@
 #include "stages/board.h"
 #include "stages/in_game_camera.h"
 #include "stages/levels.h"
+#include "stages/gameplay_recorder.h"
 #include "stages/light_manager.h"
 #include "stages/stage_stats.h"
 
@@ -81,6 +82,7 @@ class Stage {
   i32 build_nr = 0;
   MedalScoreCriteria gold_medal_criteria, silver_medal_criteria, bronze_medal_criteria;
   LightManager light_manager;  // LightManager
+  GameplayRecorder gameplay_recorder{this};
 
   StageData& stage_data() const;
   Board& board() { return *board_; }
@@ -103,6 +105,7 @@ class Stage {
   i32 total_snails_to_release() const;
   void on_open_transition_ended();
   void start();
+  void query_gameplay_loading_recording();
   void startup_ended();
   void handle_events(const BrainGameTime& t);
   void update(const BrainGameTime& t);

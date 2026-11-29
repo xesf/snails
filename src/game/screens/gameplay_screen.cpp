@@ -53,6 +53,7 @@ void GameplayScreen::on_start() {
     return;
   }
   st->gameplay_input = gameplay_input();
+  st->gameplay_recorder.attach(st->gameplay_input);
   st->time_multiplier = &time_multiplier;
   time_multiplier = Stage::NORMAL_TIME_MULTIPLIER;
   st->is_paused = false;

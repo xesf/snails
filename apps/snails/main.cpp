@@ -8,6 +8,11 @@
 //                                  coordinates, for scripted checks; --move F,X,Y only moves it.
 //                                  --stage THEME:N starts that stage (also without --headless).
 //                                  --screen NAME[@GROUP] opens that screen (group MainMenu by default).
+//   snails --replay FILE.SGD [--out DIR] [--shot-every K] [--max-minutes M] [--record FILE.SGD]
+//                                  plays an original gameplay recording headless at the original's
+//                                  60 Hz and prints whether the stage was completed and the medal won;
+//                                  exits 0 when the stage was completed with at least the recorded
+//                                  medal. Frames are drawn only with --shot-every.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +29,7 @@
 #include "platform.h"
 #include "snails_game.h"
 #include "stages/levels.h"
+#include "stages/gameplay_recorder.h"
 #include "stages/stage.h"
 #include "consts.h"
 #include "ui/screen.h"
@@ -156,6 +162,93 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
   return 0;
 }
 
+const char* MEDAL_NAMES[] = {"None", "Bronze", "Silver", "Gold"};
+
+const char* medal_name(i32 m) { return m >= 0 && m < 4 ? MEDAL_NAMES[m] : "?"; }
+
+// The medal a recording reached: its header (V1.2) or, for older files, the file name ("_Gold").
+i32 recorded_medal(const GameplayRecorder::Record& rec) {
+  if (rec.medal_won >= 0) return rec.medal_won;
+  const char* name = rec.filename.c_str();
+  if (strcasestr(name, "gold")) return 3;
+  if (strcasestr(name, "silver")) return 2;
+  if (strcasestr(name, "bronze")) return 1;
+  return 0;
+}
+
+int run_replay(const ContentLibrary& lib, const char* file, const char* out_dir, i32 shot_every, i32 max_minutes,
+               const char* record_to) {
+  GameplayRecorder::Record rec;
+  if (!GameplayRecorder::read(file, rec, nullptr)) return 1;
+  const u32 W = 1280, H = 720;
+  SoftDevice dev(W, H);
+  ScriptedSource src;
+  Mixer mixer(48000);
+  String save_dir(out_dir);
+  save_dir.append("/save");
+  Array<String> no_legacy;
+  SnailsGame game(save_dir, no_legacy);
+  BrainGame::InitParams p;
+  p.device = &dev;
+  p.input = &src;
+  p.content = &lib;
+  p.mixer = &mixer;
+  p.backbuffer_width = W;
+  p.backbuffer_height = H;
+  p.rand_seed = 1;
+  p.language = LanguageCode::en;
+  if (!game.initialize(p)) return 1;
+  dir_create_all(out_dir);
+  FixedTicker ticker(60);  // the original's fixed time step
+  const i32 max_frames = max_minutes * 60 * 60;
+  const LevelStage* ls = nullptr;
+  bool started = false;
+  u32 ticks = 0;
+  for (i32 f = 0; f < max_frames; ++f) {
+    u32 n = ticker.advance(1.0 / 60);
+    for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
+    ticks += n;
+    if (!started && ticks >= 2) {  // after the startup navigation (the boot runs it on the second tick)
+      started = true;
+      Levels* levels = Levels::load();
+      if (levels)
+        for (const LevelStage& s : levels->stages())
+          if (s.stage_key == rec.stage_key) ls = &s;
+      if (!ls) {
+        BRAIN_LOG_ERROR("no stage with key %s", rec.stage_key.c_str());
+        return 1;
+      }
+      Levels::current_level_stage = ls;
+      GameplayRecorder::pending_playback = String(file);
+      if (record_to) GameplayRecorder::pending_recording = String(record_to);
+      ScreenNavigator* nav = services().navigator;
+      nav->global_cache.set_bool(global_cache_keys::SHOW_TIP_ON_LOADING, false);
+      nav->global_cache.set_bool(global_cache_keys::STAGE_START_SHOW_STAGE_INFO, false);
+      nav->navigate_to("InGame", "StageStart");
+    }
+    bool shot = shot_every > 0 && f % shot_every == 0;
+    // StageStart loads the stage only after drawing its leaves: draw until the replay is running.
+    bool loading = !Stage::current() || !Stage::current()->gameplay_recorder.enabled;
+    if (shot || loading) {
+      dev.set_render_target(BACKBUFFER);
+      game.draw();
+    }
+    if (shot) {
+      String path = String::format("%s/frame_%06d.png", out_dir, f);
+      if (!write_png(path.c_str(), dev.backbuffer_pixels(), W, H)) BRAIN_LOG_ERROR("could not write %s", path.c_str());
+    }
+    if (GameplayRecorder::last_result.ended) break;
+  }
+  const GameplayRecorder::Result& r = GameplayRecorder::last_result;
+  i32 expected = recorded_medal(rec);
+  bool pass = r.ended && r.completed && r.medal_won >= expected;
+  f64 rec_s = rec.time_taken.total_seconds(), got_s = r.time_taken.total_seconds();
+  printf("%s %s %s stage=Theme%c:%d recorded=%s got=%s completed=%d score=%d/%d time=%.3f/%.3f\n", pass ? "PASS" : "FAIL", file,
+         rec.description.c_str(), ls ? (char)('A' + (i32)ls->theme_id) : '?', ls ? ls->stage_nr : 0, medal_name(expected),
+         r.ended ? medal_name(r.medal_won) : "(not ended)", r.completed ? 1 : 0, r.total_score, rec.total_score, got_s, rec_s);
+  return pass ? 0 : 3;
+}
+
 int run_window(const ContentLibrary& lib, const char* stage_spec, const char* screen_spec) {
   GfxDevice& dev = *plat::gfx_device();
   plat::PlatformInputSource src;
@@ -217,6 +310,9 @@ int main(int argc, char** argv) {
   Array<Click> clicks;
   const char* stage_spec = nullptr;
   const char* screen_spec = nullptr;
+  const char* replay_file = nullptr;
+  const char* record_to = nullptr;
+  i32 max_minutes = 20;
   for (int i = 1; i < argc; ++i) {
     if (!strcmp(argv[i], "--headless")) headless = true;
     else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
@@ -224,6 +320,9 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--out") && i + 1 < argc) out_dir = argv[++i];
     else if (!strcmp(argv[i], "--stage") && i + 1 < argc) stage_spec = argv[++i];
     else if (!strcmp(argv[i], "--screen") && i + 1 < argc) screen_spec = argv[++i];
+    else if (!strcmp(argv[i], "--replay") && i + 1 < argc) replay_file = argv[++i];
+    else if (!strcmp(argv[i], "--record") && i + 1 < argc) record_to = argv[++i];
+    else if (!strcmp(argv[i], "--max-minutes") && i + 1 < argc) max_minutes = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--click") && i + 1 < argc) {
       Click c;
       if (sscanf(argv[++i], "%d,%f,%f", &c.frame, &c.x, &c.y) == 3) clicks.push(c);
@@ -236,6 +335,7 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
+  if (replay_file) headless = true;
   if (!headless) {
     plat::Config cfg;
     cfg.title = "Snails";
@@ -247,6 +347,7 @@ int main(int argc, char** argv) {
     if (!headless) plat::shutdown();
     return 1;
   }
+  if (replay_file) return run_replay(lib, replay_file, out_dir, shot_every, max_minutes, record_to);
   int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, stage_spec, screen_spec) : run_window(lib, stage_spec, screen_spec);
   if (!headless) plat::shutdown();
   return rc;

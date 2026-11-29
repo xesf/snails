@@ -121,6 +121,9 @@ i32 Stage::total_snails_to_release() const {
 }
 
 void Stage::on_open_transition_ended() {
+  // A replay skips the start-up topics: the player dismissed them by hand in the original, and the
+  // gameplay input (and the recorder's clock) does not run while they are up.
+  if (gameplay_recorder.is_playing()) return;
   if (!startup_tutorial_topics.empty()) show_tutorial_topics(startup_tutorial_topics, true);
 }
 
@@ -141,6 +144,23 @@ void Stage::start() {
   }
   state = StageState::Startup;
   hud_->show_incoming_message(IncomingMessage::MessageType::ClickToStart);
+  query_gameplay_loading_recording();
+}
+
+void Stage::query_gameplay_loading_recording() {
+  gameplay_recorder.enabled = false;
+  gameplay_recorder.attach(gameplay_input);
+  if (!GameplayRecorder::pending_recording.empty()) {
+    gameplay_recorder.start_recording();
+    gameplay_recorder.enabled = true;
+  }
+  if (!GameplayRecorder::pending_playback.empty()) {
+    if (gameplay_recorder.load(GameplayRecorder::pending_playback.c_str())) gameplay_recorder.play();
+    gameplay_recorder.enabled = true;
+  }
+  if (gameplay_recorder.enabled) GameplayRecorder::last_result = GameplayRecorder::Result();
+  // Some stuff must be disabled or else gameplay recording may fail
+  cursor_->end_pan_ease_out_enabled = !gameplay_recorder.enabled;
 }
 
 void Stage::startup_ended() {
@@ -528,6 +548,7 @@ void Stage::pause_game() {
   if (services().samples) services().samples->pause_all();
   if (services().music) services().music->pause_music();
   if (GameplayScreen* g = GameplayScreen::instance()) g->pop_up(screen_type_name(ScreenType::InGameOptions), false);
+  if (gameplay_recorder.enabled) gameplay_recorder.pause();
 }
 
 void Stage::snails_stage_stats_changed() { hud_->snails_stage_stats_changed(); }
@@ -542,6 +563,7 @@ void Stage::resume_game() {
   }
   if (services().music) services().music->resume_music();
   if (services().cursor) services().cursor->set_visible(settings().show_cursor);
+  if (gameplay_recorder.enabled) gameplay_recorder.resume();
 }
 
 void Stage::quit_stage() {
@@ -551,6 +573,20 @@ void Stage::quit_stage() {
 void Stage::end_mission() {
   if (services().samples) services().samples->stop_all();
   compute_stage_score();
+  if (gameplay_recorder.enabled) {
+    GameplayRecorder::Result& r = GameplayRecorder::last_result;
+    r.ended = true;
+    r.completed = mission_state_ == MissionStateType::Completed;
+    r.medal_won = (i32)stats.medal_won;
+    r.total_score = stats.total_score;
+    r.time_taken = stats.time_taken;
+  }
+  if (gameplay_recorder.is_recording()) {
+    gameplay_recorder.stop();
+    if (!gameplay_recorder.save(GameplayRecorder::pending_recording.c_str(), "Recorded by the port"))
+      BRAIN_LOG_ERROR("could not save the gameplay to %s", GameplayRecorder::pending_recording.c_str());
+  }
+  gameplay_recorder.enabled = false;
   if (SnailsGame* g = SnailsGame::instance()) g->profiles().save();
   state = StageState::Ended;
   GameplayScreen* g = GameplayScreen::instance();
@@ -566,6 +602,7 @@ void Stage::end_mission() {
 void Stage::restart_mission() {
   if (services().samples) services().samples->stop_all();
   if (services().music) services().music->fade_music(0, 500);
+  if (gameplay_recorder.enabled) gameplay_recorder.stop();
   GameplayScreen* g = GameplayScreen::instance();
   if (!g) return;
   ScreenGlobalCache& c = g->navigator()->global_cache;

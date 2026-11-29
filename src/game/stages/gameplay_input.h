@@ -2,6 +2,7 @@
 // Port of SnailsEngine/Input/GameplayInput.cs: the gameplay buttons, built each tick from the mouse,
 // keyboard, gamepad and touch devices.
 
+#include "core/delegate.h"
 #include "core/str.h"
 #include "input/input.h"
 
@@ -33,6 +34,7 @@ class GameplayInput : public InputBase {
   Vector2 camera_motion_position;
   f32 pinch_scale = 0;
   Vector2 pinch_center_position;
+  Delegate<void(GameplayInput&, const BrainGameTime&)> on_after_update;  // OnAfterUpdate (the gameplay recorder)
 
   bool is(u64 b) const { return (game_buttons & b) == b; }  // QueryActionDown / IsGameButtonSet
   bool action_clicked() const { return is(gameplay_buttons::ActionClicked); }
