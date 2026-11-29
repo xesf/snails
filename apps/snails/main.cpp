@@ -246,6 +246,10 @@ int run_replay(const ContentLibrary& lib, const char* file, const char* out_dir,
   printf("%s %s %s stage=Theme%c:%d recorded=%s got=%s completed=%d score=%d/%d time=%.3f/%.3f\n", pass ? "PASS" : "FAIL", file,
          rec.description.c_str(), ls ? (char)('A' + (i32)ls->theme_id) : '?', ls ? ls->stage_nr : 0, medal_name(expected),
          r.ended ? medal_name(r.medal_won) : "(not ended)", r.completed ? 1 : 0, r.total_score, rec.total_score, got_s, rec_s);
+  if (r.ended)
+    printf("  build %d/%d snails safe=%d dead=%d coins g/s/b=%d/%d/%d points snails=%d time=%d coins=%d\n", r.build_nr,
+           rec.build_nr, r.snails_safe, r.snails_dead, r.gold_coins, r.silver_coins, r.bronze_coins, r.snails_points,
+           r.time_points, r.coin_points);
   return pass ? 0 : 3;
 }
 

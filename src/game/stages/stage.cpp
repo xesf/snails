@@ -580,6 +580,15 @@ void Stage::end_mission() {
     r.medal_won = (i32)stats.medal_won;
     r.total_score = stats.total_score;
     r.time_taken = stats.time_taken;
+    r.snails_safe = stats.num_snails_safe();
+    r.snails_dead = stats.num_snails_dead();
+    r.gold_coins = stats.num_gold_coins;
+    r.silver_coins = stats.num_silver_coins;
+    r.bronze_coins = stats.num_bronze_coins;
+    r.snails_points = stats.snails_delivered_points_won;
+    r.time_points = stats.time_points_won;
+    r.coin_points = stats.coin_points_won;
+    r.build_nr = build_nr;
   }
   if (gameplay_recorder.is_recording()) {
     gameplay_recorder.stop();

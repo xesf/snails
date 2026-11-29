@@ -38,6 +38,8 @@ class GameplayRecorder {
     bool ended = false, completed = false;
     i32 medal_won = 0, total_score = 0;
     TimeSpan time_taken;
+    i32 snails_safe = 0, snails_dead = 0, gold_coins = 0, silver_coins = 0, bronze_coins = 0;
+    i32 snails_points = 0, time_points = 0, coin_points = 0, build_nr = 0;
   };
   static Result last_result;
 
