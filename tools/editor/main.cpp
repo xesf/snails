@@ -3,7 +3,7 @@
 //   snails-editor [--assets DIR] [STAGE_ID]
 //   snails-editor STAGE_ID --frames N --shot FILE.png [--select UID] [--save-to FILE]
 //                       [--set UID.FIELD=VALUE]... [--paint X,Y,TILE|-]... [--add ID,X,Y]...
-//                       [--delete UID]... [--undo N] [--play] [--mode select|tiles|objects]
+//                       [--delete UID]... [--undo N] [--link FROM,TO]... [--play] [--mode select|tiles|objects|link]
 //                       scripted: apply the edits as the property panel does, draw N frames, write a
 //                       screenshot (and the stage) and quit
 //
@@ -43,7 +43,7 @@ using namespace snails;
 namespace {
 
 struct Editor {
-  enum class Mode : u8 { Select, Tiles, Objects };
+  enum class Mode : u8 { Select, Tiles, Objects, Link };
   Mode mode = Mode::Select;
   String brush_tile;    // the tile to paint; empty erases
   String brush_object;  // the template to place
@@ -180,6 +180,37 @@ struct Editor {
     changed();
     rebuild(false);
     status = String::format("added %s", uid.c_str());
+  }
+
+  // Adds `target_uid` to the selected object's linkTo (";"-separated ids), or removes it when present.
+  void toggle_link(StrView target_uid) {
+    Record* r = object_record(selected_uid);
+    if (!r || target_uid == selected_uid.view()) return;
+    String cur = r->get_string("linkTo", "");
+    String out;
+    bool found = false;
+    u32 start = 0;
+    StrView v = cur.view();
+    for (u32 i = 0; i <= v.len; ++i) {
+      if (i < v.len && v[i] != ';') continue;
+      StrView part = v.sub(start, i - start);
+      start = i + 1;
+      if (!part.len) continue;
+      if (part == target_uid) { found = true; continue; }
+      if (out.size()) out.append(";");
+      out.append(part);
+    }
+    if (!found) {
+      if (out.size()) out.append(";");
+      out.append(target_uid);
+    }
+    bool set = false;
+    for (Field& f : r->fields)
+      if (f.name == StrView("linkTo")) { f.value = FieldValue::str(out); set = true; }
+    if (!set) r->add("linkTo", FieldValue::str(out));
+    status = String::format("%s %s -> %s", found ? "unlinked" : "linked", selected_uid.c_str(), String(target_uid).c_str());
+    changed();
+    rebuild(false);
   }
 
   void delete_selected() {
@@ -372,7 +403,7 @@ int run_editor(int argc, char** argv) {
   Editor ed;
   const char* initial = nullptr;
   const char *shot = nullptr, *select = nullptr, *save_to = nullptr;
-  Array<const char*> sets, paints, adds, deletes;
+  Array<const char*> sets, paints, adds, deletes, links;
   i32 undos = 0;
   bool play = false;
   i32 frames = 0;
@@ -386,11 +417,13 @@ int run_editor(int argc, char** argv) {
     else if (!strcmp(argv[i], "--paint") && i + 1 < argc) paints.push(argv[++i]);
     else if (!strcmp(argv[i], "--add") && i + 1 < argc) adds.push(argv[++i]);
     else if (!strcmp(argv[i], "--delete") && i + 1 < argc) deletes.push(argv[++i]);
+    else if (!strcmp(argv[i], "--link") && i + 1 < argc) links.push(argv[++i]);
     else if (!strcmp(argv[i], "--play")) play = true;
     else if (!strcmp(argv[i], "--undo") && i + 1 < argc) undos = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--mode") && i + 1 < argc) {
       ++i;
       ed.mode = !strcmp(argv[i], "tiles") ? Editor::Mode::Tiles : !strcmp(argv[i], "objects") ? Editor::Mode::Objects
+                  : !strcmp(argv[i], "link") ? Editor::Mode::Link
                                                                                                : Editor::Mode::Select;
     }
     else initial = argv[i];
@@ -455,6 +488,12 @@ int run_editor(int argc, char** argv) {
     if (sscanf(s, "%63[^,],%f,%f", id, &x, &y) != 3) return 1;
     ed.brush_object = String(id);
     ed.add_object(Vector2(x, y));
+  }
+  for (const char* s : links) {  // FROM,TO
+    const char* comma = strchr(s, ',');
+    if (!comma) return 1;
+    ed.selected_uid = String(StrView(s, (u32)(comma - s)));
+    ed.toggle_link(StrView(comma + 1));
   }
   for (const char* s : deletes) {
     ed.selected_uid = String(s);
@@ -538,6 +577,11 @@ int run_editor(int argc, char** argv) {
         }
       } else if (ed.mode == Editor::Mode::Objects) {
         if (in.pressed && !ed.brush_object.empty()) ed.add_object(w);
+      } else if (ed.mode == Editor::Mode::Link && in.pressed) {
+        // Click the object to link from (selects it), then others to toggle their link; clicking empty ground deselects.
+        StageObject* o = ed.pick(w);
+        if (o && !ed.selected_uid.empty() && o->unique_id != ed.selected_uid.view()) ed.toggle_link(o->unique_id.view());
+        else ed.selected_uid = o ? o->unique_id : String();
       } else if (in.pressed) {
         StageObject* o = ed.pick(w);
         ed.selected_uid = o ? o->unique_id : String();
@@ -634,6 +678,7 @@ int run_editor(int argc, char** argv) {
       if (ui.selectable("Select and move", ed.mode == Editor::Mode::Select)) ed.mode = Editor::Mode::Select;
       if (ui.selectable("Paint tiles", ed.mode == Editor::Mode::Tiles)) ed.mode = Editor::Mode::Tiles;
       if (ui.selectable("Add objects", ed.mode == Editor::Mode::Objects)) ed.mode = Editor::Mode::Objects;
+      if (ui.selectable("Link objects", ed.mode == Editor::Mode::Link)) ed.mode = Editor::Mode::Link;
       ui.separator();
     }
     if (ed.stage && ed.mode == Editor::Mode::Tiles) {
