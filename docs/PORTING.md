@@ -75,7 +75,7 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | Screens not used by this version: AutoSave and Overscan (Xbox), Purchase and Rate (app stores), Leaderboards, Login, MessageBox and RemoteAPICall (online services that no longer exist), Recipe and HintWarning (SnailsFree) | not ported |
 | Common controls used by those screens (caption, board, button, menus, sliders, intro picture, stage and theme controls, medals) | done |
 | Transitions: ScreenTransitions, LeafTransition, the pause grayout | done; the shader blur variant is not ported |
-| Stages: Board, paths, Stage, StageData, camera, layers, stats, HUD, cursor, tools menu, gameplay input, LightManager | done, with StageSound and GameplayRecorder (`snails --replay`); minimap to do. SpotlightLightSource is not ported (LightSource.Create never builds one) |
+| Stages: Board, paths, Stage, StageData, camera, layers, stats, HUD, cursor, tools menu, gameplay input, LightManager | done, with StageSound and GameplayRecorder (`snails --replay`). HUDMinimap is not ported: `MinimapVisible` is false on every platform. SpotlightLightSource is not ported (LightSource.Create never builds one) |
 | StageObjects: MovingObject, Snail, SnailKing, EvilSnail, entrance, exit, counter, prop, slime, apple, vitamin, box, copper | done |
 | StageObjects: explosions, dynamite, dynamite boxes (triggered, counted, directional), salt, trampoline, pickables, stage props | done |
 | StageObjects: switches (trigger, sacrifice, laser), fire, spikes, pop-up and fade boxes, information sign, C4 | done |
