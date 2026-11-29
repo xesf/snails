@@ -37,6 +37,9 @@ struct RawMouse {
   f32 x = 0, y = 0;  // game coordinates (the original's back buffer: 1280 x 720)
   bool left = false, right = false, middle = false;
   i32 wheel = 0;
+  // Button-down events counted by the platform, so a press released before the next sample (a
+  // trackpad tap-to-click, a fast click) is still seen as one sample down. 0 when not counted.
+  u32 left_presses = 0, right_presses = 0, middle_presses = 0;
 };
 struct RawKeyboard {
   u8 down[32] = {};
@@ -54,6 +57,8 @@ struct RawTouch {
   Vector2 position;     // game coordinates
   bool second = false;  // a second finger, for pinch
   Vector2 position2;
+  u32 presses = 0;        // first-finger downs counted by the platform (see RawMouse)
+  Vector2 press_position; // where the last of them started
 };
 
 class InputSource {

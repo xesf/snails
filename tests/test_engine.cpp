@@ -407,6 +407,41 @@ TEST(input_mouse_keyboard_actions) {
   CHECK(in.none() && in.time_idle_ms() >= 199.0);
 }
 
+TEST(input_click_between_samples_is_not_lost) {
+  // A press and its release both arrive between two samples (trackpad tap-to-click): the platform
+  // counts the press, and the click must still register.
+  InputBase::destroy_devices();
+  FakeInput src;
+  InputBase in(src);
+  InputBase::Config c;
+  in.initialize(c);
+  frame(in);
+  src.m.left_presses++;  // down and up since the last sample: the level is up again
+  frame(in);
+  CHECK(in.has(InputBase::AcceptDown));
+  frame(in);
+  CHECK(in.has(InputBase::Accept) && in.has(InputBase::AcceptUp));
+  frame(in);
+  CHECK(!in.has(InputBase::AcceptDown) && !in.has(InputBase::Accept));  // reported once
+}
+
+TEST(input_tap_between_samples_is_not_lost) {
+  FakeInput src;
+  InputBase in(src);
+  InputBase::Config c;
+  c.use_mouse = c.use_keyboard = false;
+  c.use_touch = true;
+  InputBase::destroy_devices();
+  in.initialize(c);
+  frame(in);
+  src.t.presses++;
+  src.t.press_position = Vector2(300, 200);
+  frame(in);
+  CHECK(in.has(InputBase::AcceptDown));
+  frame(in);
+  CHECK(in.has(InputBase::Accept) && in.has(InputBase::AcceptUp));
+}
+
 TEST(input_gamepad_dead_zones_and_buttons) {
   RawGamePad raw;
   raw.connected = true;
