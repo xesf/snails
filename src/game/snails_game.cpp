@@ -31,6 +31,15 @@ void SnailsGame::load_settings() {
   const Record* r = resources().record(generic_consts::SETTINGS_RESOURCE_NAME, CACHE_STATIC);
   // The FNA build compiled the MacOSX branch of BrainSettings on every desktop.
   if (r && game_settings_.load(*r, settings_platform())) settings_ = &game_settings_;
+  if (settings_platform() == StrView("PSMobile")) {
+    // The Vita has everything at once: the front panel (also the pointer, with two-finger pinch), the rear
+    // panel (right button), and the buttons and sticks; the last one used decides the mode.
+    BrainSettings& b = game_settings_;
+    b.use_touch = b.use_gamepad = b.use_mouse = true;
+    b.with_rumble = false;
+    b.live_input_switching = true;
+    b.set_gamepad_mode(false);
+  }
   String custom = String::format("%s/CustomStages", save_dir_.c_str());
   if (game_settings_.allow_custom_stages) game_settings_.custom_stages_folder = custom;
 }

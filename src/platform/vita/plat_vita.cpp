@@ -20,7 +20,7 @@
 // does not fit in a homebrew app's memory budget: the heap block fails to allocate, newlib is left with no
 // heap and the first `new` throws (hardware crash dump, 2026-11-29).
 extern "C" {
-int _newlib_heap_size_user = 192 * 1024 * 1024;
+int _newlib_heap_size_user = 128 * 1024 * 1024;
 }
 
 using namespace brain;
@@ -36,6 +36,7 @@ GamePadState g_pads[4];
 TouchState g_touch;
 SceUInt64 g_time_start = 0;
 SceTouchPanelInfo g_panel;
+bool g_rear_was = false;
 
 f32 stick(u8 v) {  // 0..255, centre 128 -> -1..1
   f32 f = ((f32)v - 127.5f) / 127.5f;
@@ -82,7 +83,20 @@ void update_touch() {
       g_touch.presses++;
       g_touch.press_x = g_touch.x;
       g_touch.press_y = g_touch.y;
+      g_mouse.left_presses++;
     }
+    g_mouse.x = (i32)g_touch.x;  // the first finger is also the mouse pointer: menus and the stage tools use it
+    g_mouse.y = (i32)g_touch.y;
+  }
+  g_mouse.left = g_touch.active;
+  // The rear panel is the right mouse button (cancel, camera).
+  SceTouchData rear;
+  memset(&rear, 0, sizeof rear);
+  if (sceTouchPeek(SCE_TOUCH_PORT_BACK, &rear, 1) >= 0) {
+    bool now = rear.reportNum > 0;
+    if (now && !g_rear_was) g_mouse.right_presses++;
+    g_mouse.right = now;
+    g_rear_was = now;
   }
   g_touch.second = t.reportNum > 1;
   if (g_touch.second) {
@@ -97,6 +111,7 @@ bool init(const Config&) {
   g_time_start = sceKernelGetProcessTimeWide();
   sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
+  sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
   sceTouchGetPanelInfo(SCE_TOUCH_PORT_FRONT, &g_panel);
   SceAppUtilInitParam ip;
   SceAppUtilBootParam bp;
@@ -142,7 +157,10 @@ const KeyboardState& keyboard() { return g_keyboard; }
 const TouchState& touch() { return g_touch; }
 const MouseState& mouse() { return g_mouse; }
 const GamePadState& gamepad(u32 i) { return g_pads[i < 4 ? i : 0]; }
-void set_mouse_position(i32, i32) {}
+void set_mouse_position(i32 x, i32 y) {  // the gamepad drives the pointer
+  g_mouse.x = x;
+  g_mouse.y = y;
+}
 u32 text_input(u32*, u32) { return 0; }
 
 // --- Audio ------------------------------------------------------------------------------------------

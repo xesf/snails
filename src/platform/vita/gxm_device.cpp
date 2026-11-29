@@ -436,10 +436,14 @@ struct GxmDevice::Impl {
     t.width = w;
     t.height = h;
     t.stride = align(w, render_target ? 32 : 8);
-    if (!gpu_alloc(t.mem, t.stride * h * 4, render_target, SCE_GXM_MEMORY_ATTRIB_RW)) {
-      BRAIN_LOG_ERROR("GXM: out of memory for a %ux%u texture", w, h);
+    // CDRAM (128 MB, in 256 KiB steps) first for anything that fills a step; it falls back to LPDDR, which the
+    // newlib heap shares with the app.
+    bool big = t.stride * h * 4 >= 256 * 1024;
+    if (!gpu_alloc(t.mem, t.stride * h * 4, render_target || big, SCE_GXM_MEMORY_ATTRIB_RW)) {
+      BRAIN_LOG_ERROR("GXM: out of memory for a %ux%u texture (%u KB in textures so far)", w, h, texture_kb);
       return false;
     }
+    texture_kb += t.mem.size / 1024;
     if (rgba) upload(t, rgba);
     else memset(t.mem.ptr, 0, t.mem.size);
     sceGxmTextureInitLinearStrided(&t.texture, t.mem.ptr, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, w, h, t.stride * 4);
@@ -451,7 +455,10 @@ struct GxmDevice::Impl {
     for (u32 y = 0; y < t.height; ++y) memcpy((u8*)t.mem.ptr + y * t.stride * 4, rgba + y * t.width * 4, t.width * 4);
   }
 
+  u32 texture_kb = 0;
+
   void release(Tex& t) {
+    texture_kb -= t.mem.size / 1024;
     if (t.rt) sceGxmDestroyRenderTarget(t.rt);
     gpu_free(t.mem);
     gpu_free(t.stencil_mem);
