@@ -366,7 +366,9 @@ Rectangle canvas_to_pixels(const Rectangle& r) {
 
 }  // namespace
 
-int main(int argc, char** argv) {
+// Owns the game, so it is destroyed (freeing its textures through the device) before main() shuts the
+// platform down and with it the device.
+int run_editor(int argc, char** argv) {
   Editor ed;
   const char* initial = nullptr;
   const char *shot = nullptr, *select = nullptr, *save_to = nullptr;
@@ -727,6 +729,11 @@ int main(int argc, char** argv) {
     ed.path = String::format("%s.autosave", keep.c_str());
     if (ed.save()) printf("unsaved changes written to %s\n", ed.path.c_str());
   }
-  plat::shutdown();
   return 0;
+}
+
+int main(int argc, char** argv) {
+  int rc = run_editor(argc, argv);
+  plat::shutdown();
+  return rc;
 }
