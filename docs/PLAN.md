@@ -34,6 +34,8 @@ Still to do in phase 2:
 - Build and run the reference harness. It needs mono, which is being installed.
 - Verifying the original's `TextFont` bitmap-font drawing. It arrives with the BrainEngine port in phase 3.
 
+**Phase 3 (BrainEngine port): the engine is ported.** `docs/PORTING.md` lists each subsystem. `BrainGame` boots the real screen data on a 120 Hz `FixedTicker` and letterboxes into the back buffer. The game's own screens arrive with the SnailsEngine port (phase 4); the phase 3 exit check (menus matching screenshots) needs both those screens and the reference harness.
+
 ## 1. What we are porting
 
 Sources surveyed: `../SnailsGame` (920 commits, 2012-2022, the FNA build), `../SnailSrc` (WP7/Win8, MonoGame fork, up to 2013), `../SnailsSteam` (Steam, 2015), `../SnailsiOS` (MonoGame iOS, 2014), `../SnailsXNA` (public GPL release, 2022), `../SnailsRes` (artist masters).

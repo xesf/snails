@@ -853,7 +853,7 @@ void ScreenNavigator::process_action(Action& a, BrainGameTime& t) {
 void ScreenNavigator::draw() {
   if (!draw_enabled || !enabled_) return;
   GfxDevice& dev = *services().device;
-  dev.clear(Color::black(), true, false, 0);  // BrainGame.ClearColor
+  dev.clear(services().clear_color, true, false, 0);  // BrainGame.ClearColor
   for (Screen* s : active_screens_)
     if (s->started_) s->draw();
   if (transition_) transition_->draw();

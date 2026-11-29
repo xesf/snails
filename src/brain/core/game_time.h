@@ -10,6 +10,7 @@ namespace brain {
 struct TimeSpan {
   i64 ticks = 0;
   static constexpr i64 TICKS_PER_MS = 10000;
+  static constexpr i64 TICKS_PER_SECOND = 10000000;
   static TimeSpan from_ms(f64 ms) { return TimeSpan{(i64)(ms * TICKS_PER_MS)}; }
   f64 total_ms() const { return (f64)ticks / TICKS_PER_MS; }
   f64 total_seconds() const { return (f64)ticks / (TICKS_PER_MS * 1000); }

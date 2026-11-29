@@ -58,7 +58,8 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | Player: BrainAchievement, AchievementsManager | done |
 | UI core: UIControl, ControlCollection, UITimer, Screen, UIScreen, ScreenNavigator, ScreensData, ScreenGlobalCache, Cursor/SoftwareCursor, Fade/Grayout/Blur transitions | done |
 | UI controls: Button, Image, Label, Menu, MenuItem(Collection), Slider, ScrollablePanel, TextFontLabel(Input), SpriteFontLabel, TextBox, Mask, Panel (`ui/controls.*`) | done (the slider's focus loop, a stack overflow in the original, stops after one round) |
-| BrainGame (fixed-tick loop, services wiring) | next |
+| BrainGame (fixed-tick loop, services wiring, viewport and projection from SnailsGame) | done (`brain_game.*`) |
+| SnailsEngine (phase 4) | next |
 
 ## Patterns for C# features
 

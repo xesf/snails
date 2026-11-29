@@ -44,6 +44,7 @@ struct Services {
   Rectangle screen_rectangle{0, 0, 1280, 720};          // BrainGame.ScreenRectangle
   Rectangle viewport{0, 0, 1280, 720};                  // BrainGame.Viewport (target pixels)
   u32 current_target = 0;                               // the render target screens draw to
+  Color clear_color = Color::black();                   // BrainGame.ClearColor
 };
 
 Services& services();
