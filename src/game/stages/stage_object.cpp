@@ -31,6 +31,10 @@ static const EnumName DYNAMIC_FLAG_NAMES[] = {
     {"IsEating", 0x20}, {"IsUnderLiquid", 0x40}};
 
 StageObjectType parse_stage_object_type(StrView name, StageObjectType def) { return parse_enum(name, TYPE_NAMES, true, def); }
+const char* stage_object_type_name(StageObjectType t) {
+  const char* n = enum_name((i64)t, TYPE_NAMES, sizeof(TYPE_NAMES) / sizeof(TYPE_NAMES[0]));
+  return n ? n : "Object";
+}
 
 static PlayerProfile* profile() {
   SnailsGame* g = SnailsGame::instance();

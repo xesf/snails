@@ -39,6 +39,14 @@ class Ui {
   // Escape or a click elsewhere cancels.
   bool field(StrView name, String& value, bool read_only = false);
   void separator();
+  // A free-form block of `height` in the panel's layout, for custom widgets (the tile palette).
+  Rectangle reserve(f32 height) { return next_row(height); }
+  bool hovered_rect(const Rectangle& r) const { return hovered(r); }
+  bool clicked(const Rectangle& r) {
+    bool c = hovered(r) && in_.pressed;
+    if (c) clicked_somewhere_ = true;
+    return c;
+  }
 
   bool mouse_in_ui() const { return mouse_in_ui_; }   // last frame: the pointer was over a panel
   bool editing_text() const { return active_ != 0; }  // keys go to a text field

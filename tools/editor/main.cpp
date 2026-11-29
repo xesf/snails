@@ -2,7 +2,8 @@
 //
 //   snails-editor [--assets DIR] [STAGE_ID]
 //   snails-editor STAGE_ID --frames N --shot FILE.png [--select UID] [--save-to FILE]
-//                       [--set UID.FIELD=VALUE]...
+//                       [--set UID.FIELD=VALUE]... [--paint X,Y,TILE|-]... [--add ID,X,Y]...
+//                       [--delete UID]... [--play] [--mode select|tiles|objects]
 //                       scripted: apply the edits as the property panel does, draw N frames, write a
 //                       screenshot (and the stage) and quit
 //
@@ -32,6 +33,7 @@
 #include "stages/levels.h"
 #include "resources/resource_manager.h"
 #include "stages/stage.h"
+#include "stages/stage_data.h"
 #include "stages/stage_object.h"
 
 using namespace brain;
@@ -40,6 +42,14 @@ using namespace snails;
 namespace {
 
 struct Editor {
+  enum class Mode : u8 { Select, Tiles, Objects };
+  Mode mode = Mode::Select;
+  String brush_tile;    // the tile to paint; empty erases
+  String brush_object;  // the template to place
+  i32 painted_x = -1, painted_y = -1;
+  bool playing = false;
+  BrainGameTime play_time;
+  TimeSpan play_total;
   const char* assets = "assets/src";
   Levels* levels = nullptr;
   const LevelStage* level_stage = nullptr;
@@ -66,6 +76,111 @@ struct Editor {
     for (Record& o : objs->children)
       if (o.get_string("uid") == uid) return &o;
     return nullptr;
+  }
+
+  Record* child(Record& r, StrView name) {
+    for (Record& c : r.children)
+      if (c.name == name) return &c;
+    return nullptr;
+  }
+
+  // Board > Tiles > Tile {id, boardX, boardY}, in row-major order (stage_to_json needs both).
+  void paint(i32 x, i32 y) {
+    Record* board = child(doc, "Board");
+    Record* tiles = board ? child(*board, "Tiles") : nullptr;
+    if (!tiles || x < 0 || y < 0 || x >= board->get_int("columns") || y >= board->get_int("rows")) return;
+    i32 cols = board->get_int("columns"), cell = y * cols + x;
+    u32 at = 0;
+    for (; at < tiles->children.size(); ++at) {
+      const Record& t = tiles->children[at];
+      i32 c = t.get_int("boardY") * cols + t.get_int("boardX");
+      if (c >= cell) break;
+    }
+    bool exists = at < tiles->children.size() &&
+                  tiles->children[at].get_int("boardY") * cols + tiles->children[at].get_int("boardX") == cell;
+    if (brush_tile.empty()) {
+      if (!exists) return;
+      tiles->children.remove_at(at);
+    } else if (exists) {
+      Record& t = tiles->children[at];
+      if (t.get_string("id") == brush_tile.view()) return;
+      for (Field& f : t.fields)
+        if (f.name == StrView("id")) f.value = FieldValue::str(brush_tile);
+    } else {
+      Record t("Tile");
+      t.add("id", FieldValue::str(brush_tile));
+      t.add("boardX", FieldValue::int32(x));
+      t.add("boardY", FieldValue::int32(y));
+      tiles->children.insert(at, t);
+    }
+    dirty = true;
+    rebuild(false);
+  }
+
+  String new_uid(StageObjectType type) {
+    const char* base = stage_object_type_name(type);
+    for (i32 n = 1;; ++n) {
+      String uid = String::format("%s_%02d", base, n);
+      if (!object_record(uid)) return uid;
+    }
+  }
+
+  void add_object(Vector2 world) {
+    Record* objs = objects_record();
+    const StageData& sd = stage->stage_data();
+    const StageObject* tmpl = nullptr;
+    for (const Ref<StageObject>& o : sd.objects())
+      if (o->id == brush_object.view()) tmpl = o.get();
+    if (!objs || !tmpl) return;
+    // The template supplies every other field's default (StageData.GetObject, then the record).
+    Record r("Object");
+    String uid = new_uid(tmpl->type());
+    r.add("id", FieldValue::str(brush_object));
+    r.add("type", FieldValue::int32((i32)tmpl->type()));
+    r.add("uid", FieldValue::str(uid));
+    r.add("posX", FieldValue::int32((i32)world.x));
+    r.add("posY", FieldValue::int32((i32)world.y));
+    objs->children.push(r);
+    selected_uid = uid;
+    dirty = true;
+    rebuild(false);
+    status = String::format("added %s", uid.c_str());
+  }
+
+  void delete_selected() {
+    Record* objs = objects_record();
+    if (!objs || selected_uid.empty()) return;
+    for (u32 i = 0; i < objs->children.size(); ++i)
+      if (objs->children[i].get_string("uid") == selected_uid.view()) {
+        objs->children.remove_at(i);
+        status = String::format("deleted %s", selected_uid.c_str());
+        selected_uid = String();
+        dirty = true;
+        rebuild(false);
+        return;
+      }
+  }
+
+  // Play-test in place: the stage runs from its start-up phase; Stop rebuilds it from the record.
+  void play() {
+    if (!stage || playing) return;
+    playing = true;
+    play_total = TimeSpan();
+    stage->startup_ended();
+  }
+  void stop() {
+    if (!playing) return;
+    playing = false;
+    rebuild(false);
+  }
+  void step_play() {
+    if (!playing || !stage) return;
+    for (int i = 0; i < 2; ++i) {  // two 120 Hz ticks per 60 Hz frame
+      TimeSpan dt = TimeSpan::from_ms(1000.0 / 120.0);
+      play_total.ticks += dt.ticks;
+      play_time.update(dt, play_total);
+      stage->update(play_time);
+    }
   }
 
   StageObject* live_object(StrView uid) {
@@ -217,7 +332,8 @@ int main(int argc, char** argv) {
   Editor ed;
   const char* initial = nullptr;
   const char *shot = nullptr, *select = nullptr, *save_to = nullptr;
-  Array<const char*> sets;
+  Array<const char*> sets, paints, adds, deletes;
+  bool play = false;
   i32 frames = 0;
   for (int i = 1; i < argc; ++i) {
     if (!strcmp(argv[i], "--assets") && i + 1 < argc) ed.assets = argv[++i];
@@ -226,6 +342,15 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--select") && i + 1 < argc) select = argv[++i];
     else if (!strcmp(argv[i], "--save-to") && i + 1 < argc) save_to = argv[++i];
     else if (!strcmp(argv[i], "--set") && i + 1 < argc) sets.push(argv[++i]);
+    else if (!strcmp(argv[i], "--paint") && i + 1 < argc) paints.push(argv[++i]);
+    else if (!strcmp(argv[i], "--add") && i + 1 < argc) adds.push(argv[++i]);
+    else if (!strcmp(argv[i], "--delete") && i + 1 < argc) deletes.push(argv[++i]);
+    else if (!strcmp(argv[i], "--play")) play = true;
+    else if (!strcmp(argv[i], "--mode") && i + 1 < argc) {
+      ++i;
+      ed.mode = !strcmp(argv[i], "tiles") ? Editor::Mode::Tiles : !strcmp(argv[i], "objects") ? Editor::Mode::Objects
+                                                                                               : Editor::Mode::Select;
+    }
     else initial = argv[i];
   }
   plat::Config cfg;
@@ -275,6 +400,25 @@ int main(int argc, char** argv) {
     ed.dirty = true;
     ed.rebuild(false);
   }
+  for (const char* s : paints) {  // X,Y,TILE (- erases)
+    i32 x = 0, y = 0;
+    char tile[64] = {};
+    if (sscanf(s, "%d,%d,%63s", &x, &y, tile) != 3) return 1;
+    ed.brush_tile = strcmp(tile, "-") ? String(tile) : String();
+    ed.paint(x, y);
+  }
+  for (const char* s : adds) {  // ID,X,Y
+    char id[64] = {};
+    f32 x = 0, y = 0;
+    if (sscanf(s, "%63[^,],%f,%f", id, &x, &y) != 3) return 1;
+    ed.brush_object = String(id);
+    ed.add_object(Vector2(x, y));
+  }
+  for (const char* s : deletes) {
+    ed.selected_uid = String(s);
+    ed.delete_selected();
+  }
+  if (play) ed.play();
   const SpriteFont* font = services().resources->sprite_font("fonts/dbgWindow", CACHE_STATIC);
   editor::Ui ui;
   i32 last_wheel = 0;
@@ -307,6 +451,8 @@ int main(int argc, char** argv) {
     in.escape = key_pressed(plat::keys::Escape);
     bool command = keys.is_down(plat::keys::LeftControl) || keys.is_down(plat::keys::RightControl) || keys.is_down(91);
     if (command && key_pressed('S') && ed.stage) ed.save();
+    if (!ui.editing_text() && key_pressed(46 /* Delete */) && !ed.playing) ed.delete_selected();
+    ed.step_play();
     prev_keys = keys;
     if (command) in.text_count = 0;
 
@@ -329,8 +475,22 @@ int main(int argc, char** argv) {
       if (pan_down && ed.panning) cam.position -= (in.mouse - ed.pan_last) / cam.scale.x;
       ed.panning = pan_down;
       ed.pan_last = in.mouse;
-      if (in.pressed) {
-        Vector2 w = ed.to_world(in.mouse);
+      Vector2 w = ed.to_world(in.mouse);
+      if (ed.playing) {
+        // the stage runs; the board is not edited
+      } else if (ed.mode == Editor::Mode::Tiles) {
+        if (in.down) {
+          const Board& b = ed.stage->board();
+          i32 x = (i32)(w.x / (f32)b.tile_width()), y = (i32)(w.y / (f32)b.tile_height());
+          if (w.x >= 0 && w.y >= 0 && (x != ed.painted_x || y != ed.painted_y)) ed.paint(x, y);
+          ed.painted_x = x;
+          ed.painted_y = y;
+        } else {
+          ed.painted_x = ed.painted_y = -1;
+        }
+      } else if (ed.mode == Editor::Mode::Objects) {
+        if (in.pressed && !ed.brush_object.empty()) ed.add_object(w);
+      } else if (in.pressed) {
         StageObject* o = ed.pick(w);
         ed.selected_uid = o ? o->unique_id : String();
         ed.dragging = o != nullptr;
@@ -398,7 +558,43 @@ int main(int argc, char** argv) {
     ui.begin_panel("props", right_panel, title);
     if (ed.stage) {
       if (ui.button("Save (Ctrl/Cmd+S)")) ed.save();
+      if (ui.button(ed.playing ? "Stop" : "Play")) {
+        if (ed.playing) ed.stop();
+        else ed.play();
+      }
       ui.separator();
+      if (ui.selectable("Select and move", ed.mode == Editor::Mode::Select)) ed.mode = Editor::Mode::Select;
+      if (ui.selectable("Paint tiles", ed.mode == Editor::Mode::Tiles)) ed.mode = Editor::Mode::Tiles;
+      if (ui.selectable("Add objects", ed.mode == Editor::Mode::Objects)) ed.mode = Editor::Mode::Objects;
+      ui.separator();
+    }
+    if (ed.stage && ed.mode == Editor::Mode::Tiles) {
+      ui.label(ed.brush_tile.empty() ? String("Brush: erase") : String::format("Brush: %s", ed.brush_tile.c_str()));
+      if (ui.selectable("(erase)", ed.brush_tile.empty())) ed.brush_tile = String();
+      // The theme's tiles, as a grid of thumbnails.
+      const i32 cell = 64, per_row = 4;
+      i32 col = 0;
+      Rectangle row;
+      for (Tile* t : ed.stage->stage_data().tiles()) {
+        if (!t->sprite() || !(t->valid_themes == ThemeType::All || t->valid_themes == Levels::current_theme)) continue;
+        if (col == 0) row = ui.reserve((f32)cell);
+        Rectangle r(row.x + col * (cell + 4), row.y, cell, cell);
+        bool sel = ed.brush_tile == t->tile_id.view();
+        if (sel || ui.hovered_rect(r)) ui.fill(r, sel ? Color(70, 110, 170, 255) : Color(60, 66, 84, 255));
+        const Sprite* s = t->sprite();  // tiles share sprites: each is one frame of its set
+        u32 fi = (u32)t->current_frame < s->frames.size() ? (u32)t->current_frame : 0;
+        const Rectangle& fr = s->frames[fi].rect;
+        f32 k = (f32)(cell - 6) / (f32)(fr.width > fr.height ? fr.width : fr.height);
+        Rectangle dst(r.x + 3, r.y + 3, (i32)(fr.width * k), (i32)(fr.height * k));
+        s->draw(*services().sprite_batch, fr, dst, Color::white());
+        if (ui.clicked(r)) ed.brush_tile = t->tile_id;
+        col = (col + 1) % per_row;
+      }
+    } else if (ed.stage && ed.mode == Editor::Mode::Objects) {
+      ui.label("Click the board to place:");
+      for (const Ref<StageObject>& o : ed.stage->stage_data().objects())
+        if (ui.selectable(o->id, ed.brush_object == o->id.view())) ed.brush_object = o->id;
+    } else if (ed.stage) {
       if (Record* r = ed.object_record(ed.selected_uid)) {
         ui.label(String::format("Object %s", r->get_string("id").c_str()), Color(255, 200, 40, 255));
         for (Field& f : r->fields) {
@@ -412,6 +608,7 @@ int main(int argc, char** argv) {
             }
           }
         }
+        if (ui.button("Delete object (Del)")) ed.delete_selected();
       } else {
         ui.label("Click an object to select it.");
       }

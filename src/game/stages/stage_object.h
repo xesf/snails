@@ -23,6 +23,7 @@ enum class StageObjectType : u8 {
   TutorialSign = 49, DynamiteBoxCounted = 50, Slime = 51, Last = Slime
 };
 StageObjectType parse_stage_object_type(StrView name, StageObjectType def = StageObjectType::None);
+const char* stage_object_type_name(StageObjectType t);  // Enum.ToString()
 
 namespace static_flags {  // [Flags] StageObjectStaticFlags
 enum : u32 {

@@ -35,6 +35,7 @@ class StageData {
   Ref<SnailsBackgroundLayer> layer(StrView id) const;
   const Sprite* fragment_sprite(i32 style) const { return fragments_.fragment_sprite(style); }
   const Array<Tile*>& tiles() const { return tiles_; }
+  const Array<Ref<StageObject>>& objects() const { return objects_; }  // the templates (the editor's toolbox)
 
  private:
   Array<Tile*> tiles_;
