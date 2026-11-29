@@ -4,6 +4,7 @@
 #include "gfx/soft_device.h"
 #include "settings.h"
 #include "test.h"
+#include "ui/controls.h"
 #include "ui/screen.h"
 
 using namespace brain;
@@ -206,4 +207,102 @@ TEST(ui_navigator_navigate_popup_and_fade) {
   nav.update(t);
   CHECK(nav.active_screen() == main && main->is_active() && pop->closes == 1);
   services().navigator = nullptr;
+}
+
+namespace {
+struct LastFrames {
+  int n = 0;
+  void hit() { ++n; }
+};
+
+// A 64 x 32 pixel sprite (500 x 444.4 units on the 1280 x 720 screen) with a hot spot inset by 8 px.
+Sprite make_sprite() {
+  Sprite s;
+  s.width = 64;
+  s.height = 32;
+  Frame f;
+  f.rect = Rectangle(0, 0, 64, 32);
+  s.frames.push(f);
+  s.bounding_boxes.push(BoundingSquare(Vector2(8, 8), 48, 16));
+  return s;
+}
+
+bool near(f32 a, f32 b) { return fabsf(a - b) < 1e-2f; }
+}  // namespace
+
+TEST(ui_labels_follow_the_original_construction) {
+  UiEnv env;
+  ScreenNavigator nav(env.src, ScreenNavigator::ScreenFactory::from(make_screen));
+  TestScreen screen(&nav);
+  UITextFontLabel text(&screen);
+  CHECK(text.size().width == 0 && text.size().height == 0);  // autosized by the base constructor's calls
+  UISpriteFontLabel sprite_label(&screen);
+  CHECK(sprite_label.size().width == 1000);  // no font: the UIControl default stays
+  text.set_text("one|two|");
+  CHECK(text.line_count() == 3 && text.text_lines()[1] == "two" && text.text_lines()[2].empty());
+  CHECK(!text.accept_controller_input() && text.autosize());
+}
+
+TEST(ui_image_autosize_hot_spot_and_double_last_frame) {
+  UiEnv env;
+  ScreenNavigator nav(env.src, ScreenNavigator::ScreenFactory::from(make_screen));
+  TestScreen screen(&nav);
+  Sprite sp = make_sprite();
+  UIImage img(&screen, &sp);
+  CHECK(near(img.size().width, 500) && near(img.size().height, 444.44f));
+  img.use_hot_spot = true;
+  img.set_size_mode(ImageSizeMode::Autosize);
+  CHECK(near(img.size().width, 375) && near(img.size().height, 222.22f));
+
+  UIImage by_name(&screen, StrView(), StrView("static"));  // Initialize runs twice
+  LastFrames lf;
+  by_name.on_last_frame.add(Delegate<void()>::bind<LastFrames, &LastFrames::hit>(&lf));
+  by_name.animation()->on_last_frame();
+  CHECK(lf.n == 2);  // the image's handler was subscribed twice
+}
+
+TEST(ui_button_press_and_enabled_sprites) {
+  UiEnv env;
+  ScreenNavigator nav(env.src, ScreenNavigator::ScreenFactory::from(make_screen));
+  TestScreen screen(&nav);
+  Sprite on = make_sprite(), off = make_sprite();
+  Ref<UIButton> b = make_ref<UIButton>(&screen);
+  b->set_sprite(&on);
+  b->set_disabled_sprite(&off);
+  CHECK(b->image->sprite() == &on);
+  CHECK(near(b->size().width, 375));  // Autosize copies the hot-spot sized image
+  Counter pressed;
+  b->on_press.add(UIControl::UIEvent::Handler::bind<Counter, &Counter::hit>(&pressed));
+  b->on_accept(b.get());
+  b->on_controller_action(b.get());
+  CHECK(pressed.n == 2);
+  b->set_enabled(false);
+  CHECK(b->image->sprite() == &off);
+  b->set_enabled(true);
+  CHECK(b->image->sprite() == &on);
+}
+
+TEST(ui_menu_places_items_vertically) {
+  UiEnv env;
+  ScreenNavigator nav(env.src, ScreenNavigator::ScreenFactory::from(make_screen));
+  TestScreen screen(&nav);
+  Sprite sp = make_sprite();
+  Ref<UIMenu> menu = make_ref<UIMenu>(&screen);
+  menu->item_spacing = 100;
+  Ref<UIMenuItem> items[3];
+  for (int i = 0; i < 3; ++i) {
+    items[i] = make_ref<UIMenuItem>(&screen, StrView(), (const TextFont*)nullptr);
+    items[i]->set_image(&sp);
+    menu->items.add(items[i]);
+  }
+  CHECK(items[0]->parent() == menu.get() && menu->controls().count() == 3);
+  CHECK(near(items[2]->position().y, 2 * (444.44f + 100)));
+  CHECK(near(menu->size().width, 500) && near(menu->size().height, 1533.33f));
+  menu->show_disabled_items = false;
+  items[1]->set_enabled(false);
+  CHECK(near(items[2]->position().y, 544.44f));
+  menu->items.remove(items[0].get());
+  CHECK(items[0]->parent() == nullptr && menu->controls().count() == 2);
+  items[2]->on_focus(items[2].get());
+  CHECK(menu->selected_item() == items[2].get());
 }

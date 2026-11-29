@@ -113,6 +113,7 @@ class UIScreen : public Screen, public UIParent {
   // UIParent
   Vector2 absolute_position() const override { return position; }
   Vector2 scale() const override { return scale_; }
+  Size unscaled_size() const override { return size; }
   Size size_scaled() const override { return Size(size.width * scale_.x, size.height * scale_.y); }
   Color blend_color() const override { return blend_color_; }
   void set_blend_color(Color c) { blend_color_ = c; }

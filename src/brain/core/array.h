@@ -77,6 +77,19 @@ class Array {
     while (size_ > n) data_[--size_].~T();
   }
   void clear() { while (size_ > 0) data_[--size_].~T(); }
+  // Keeps the order of the remaining elements (List<T>.RemoveAt / Insert).
+  void remove_at(u32 i) {
+    BRAIN_ASSERT(i < size_);
+    for (u32 k = i; k + 1 < size_; ++k) data_[k] = move(data_[k + 1]);
+    pop();
+  }
+  void insert(u32 i, const T& v) {
+    BRAIN_ASSERT(i <= size_);
+    T tmp(v);
+    push();
+    for (u32 k = size_ - 1; k > i; --k) data_[k] = move(data_[k - 1]);
+    data_[i] = move(tmp);
+  }
 
  private:
   void grow() { if (size_ == cap_) reserve(cap_ ? cap_ * 2 : 8); }

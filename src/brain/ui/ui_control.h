@@ -47,6 +47,7 @@ class UIParent {
   virtual Vector2 absolute_position() const = 0;
   virtual Vector2 scale() const = 0;
   virtual Size size_scaled() const = 0;
+  virtual Size unscaled_size() const = 0;  // IUIControl.Size
   virtual Color blend_color() const = 0;
   virtual bool accept_controller_input() const = 0;
   virtual ControlCollection& controls() = 0;
@@ -146,6 +147,7 @@ class UIControl : public RefCounted, public UIParent, public Hideable {
   Vector2 absolute_position() const override;
   Vector2 scale() const override;
   Size size_scaled() const override;
+  Size unscaled_size() const override { return size_; }
   Color blend_color() const override;
   bool accept_controller_input() const override;
   ControlCollection& controls() override { return controls_; }
