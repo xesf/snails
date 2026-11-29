@@ -49,7 +49,11 @@ class UISnailsWindow : public UIControl {
 
  private:
   void on_after_initialize_from_content_handler(UIControl*);
-  void board_on_show(UIControl*) { invoke_on_show(); }
+  void board_on_show(UIControl*) {
+    place_close_button();
+    invoke_on_show();
+  }
+  void place_close_button();
   void board_on_hide(UIControl*);
   void btn_button2_on_click(UIControl*);
   void btn_continue_on_click(UIControl*);

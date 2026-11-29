@@ -8,6 +8,7 @@ namespace brain {
 
 #ifdef __vita__
 #include <psp2/io/stat.h>
+#include <psp2/kernel/processmgr.h>
 // stdout and stderr go nowhere on a Vita: every line is also appended to a file the user can read over USB.
 static FILE* vita_log() {
   static FILE* f = nullptr;
@@ -37,7 +38,7 @@ void log_write(LogLevel level, const char* fmt, ...) {
   fputc('\n', out);
 #ifdef __vita__
   if (FILE* f = vita_log()) {
-    fprintf(f, "[%s] ", names[(int)level]);
+    fprintf(f, "%7.2f [%s] ", (double)sceKernelGetProcessTimeWide() * 1e-6, names[(int)level]);
     va_start(args, fmt);
     vfprintf(f, fmt, args);
     va_end(args);

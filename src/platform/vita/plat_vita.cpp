@@ -60,6 +60,12 @@ void update_pad() {
   };
   for (auto& m : map)
     if (c.buttons & m.vita) s.buttons |= m.xna;
+  static u32 last_buttons = 0xFFFFFFFF, logged = 0;
+  if (s.buttons != last_buttons && logged < 40) {  // diagnostics: what the game sees from the pad
+    ++logged;
+    BRAIN_LOG_INFO("pad: vita buttons 0x%08x -> xna 0x%08x", (unsigned)c.buttons, (unsigned)s.buttons);
+  }
+  last_buttons = s.buttons;
   s.left_x = stick(c.lx);
   s.left_y = -stick(c.ly);  // XNA: y up
   s.right_x = stick(c.rx);

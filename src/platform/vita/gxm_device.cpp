@@ -2,9 +2,11 @@
 
 #include <psp2/display.h>
 #include <psp2/gxm.h>
+#include <psp2/io/stat.h>
 #include <psp2/kernel/modulemgr.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/shacccg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -146,8 +148,24 @@ SceShaccCgSourceFile* shader_open_file(const char*, const SceShaccCgSourceLocati
   return &g_shader_file;
 }
 
+bool g_shacc_ready = false;
+
+// The compiler is a system module the user installs (libshacccg.suprx); it is only loaded when a shader has to be
+// compiled, so a launch with every program cached never touches it.
+bool shacc_init() {
+  if (g_shacc_ready) return true;
+  if (sceKernelLoadStartModule("ur0:data/libshacccg.suprx", 0, nullptr, 0, nullptr, nullptr) < 0) {
+    BRAIN_LOG_ERROR("libshacccg.suprx is missing from ur0:data/ (install it as for vitaGL games)");
+    return false;
+  }
+  sceShaccCgSetDefaultAllocator(malloc, free);
+  g_shacc_ready = true;
+  return true;
+}
+
 // Returns a malloc'ed GXP program, or null (logged).
 SceGxmProgram* compile_cg(const char* text, bool fragment) {
+  if (!shacc_init()) return nullptr;
   g_shader_text = text;
   SceShaccCgCallbackList callbacks;
   sceShaccCgInitializeCallbackList(&callbacks, SCE_SHACCCG_TRIVIAL);
@@ -170,6 +188,39 @@ SceGxmProgram* compile_cg(const char* text, bool fragment) {
   SceGxmProgram* p = (SceGxmProgram*)malloc(out->programSize);
   memcpy(p, out->programData, out->programSize);
   sceShaccCgDestroyCompileOutput(out);
+  return p;
+}
+
+// Compiling all the programs takes many seconds, so each compiled program is kept in ux0:data/snails/shaders,
+// named by a hash of its source, and read back on the next launches.
+SceGxmProgram* shader_program(const char* text, bool fragment) {
+  u32 h = fragment ? 2166136261u : 16777619u;
+  for (const char* c = text; *c; ++c) h = (h ^ (u8)*c) * 16777619u;
+  char path[96];
+  snprintf(path, sizeof path, "ux0:data/snails/shaders/%08x.gxp", h);
+  if (FILE* f = fopen(path, "rb")) {
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (n > 0) {
+      SceGxmProgram* p = (SceGxmProgram*)malloc((size_t)n);
+      if (p && fread(p, 1, (size_t)n, f) == (size_t)n && sceGxmProgramCheck(p) >= 0) {
+        fclose(f);
+        return p;
+      }
+      free(p);
+    }
+    fclose(f);
+  }
+  SceGxmProgram* p = compile_cg(text, fragment);
+  if (p) {
+    sceIoMkdir("ux0:data/snails", 0777);
+    sceIoMkdir("ux0:data/snails/shaders", 0777);
+    if (FILE* f = fopen(path, "wb")) {
+      fwrite(p, 1, sceGxmProgramGetSize(p), f);
+      fclose(f);
+    }
+  }
   return p;
 }
 
@@ -275,11 +326,6 @@ struct GxmDevice::Impl {
   }
 
   bool init_shaders() {
-    if (sceKernelLoadStartModule("ur0:data/libshacccg.suprx", 0, nullptr, 0, nullptr, nullptr) < 0) {
-      error = "libshacccg.suprx is missing from ur0:data/ (install it as for vitaGL games)";
-      return false;
-    }
-    sceShaccCgSetDefaultAllocator(malloc, free);
     SceGxmShaderPatcherParams pp = {};
     if (!gpu_alloc(patcher_buffer, SHADER_PATCHER_BUFFER, false, SCE_GXM_MEMORY_ATTRIB_READ) ||
         !usse_alloc(patcher_vusse, SHADER_PATCHER_USSE, false, patcher_vusse_offset) ||
@@ -301,14 +347,14 @@ struct GxmDevice::Impl {
       error = "sceGxmShaderPatcherCreate failed";
       return false;
     }
-    SceGxmProgram* vs = compile_cg(kVertexShader, false);
+    SceGxmProgram* vs = shader_program(kVertexShader, false);
     if (!vs || sceGxmShaderPatcherRegisterProgram(patcher, vs, &vertex_id) < 0) {
       error = "the vertex shader did not compile";
       return false;
     }
     vertex_gxp = sceGxmShaderPatcherGetProgramFromId(vertex_id);
     for (u32 i = 0; i < PROGRAM_COUNT; ++i) {
-      SceGxmProgram* fs = compile_cg(kFragmentShaders[i], true);
+      SceGxmProgram* fs = shader_program(kFragmentShaders[i], true);
       if (!fs || sceGxmShaderPatcherRegisterProgram(patcher, fs, &fragment_ids[i]) < 0) {
         error = "a fragment shader did not compile";
         return false;
@@ -318,7 +364,7 @@ struct GxmDevice::Impl {
       u_offsets[i] = sceGxmProgramFindParameterByName(gxp, "offsets");
       u_timer[i] = sceGxmProgramFindParameterByName(gxp, "timer");
     }
-    sceShaccCgReleaseCompiler();
+    if (g_shacc_ready) sceShaccCgReleaseCompiler();
     const SceGxmProgramParameter* a_pos = sceGxmProgramFindParameterByName(vertex_gxp, "a_pos");
     const SceGxmProgramParameter* a_uv = sceGxmProgramFindParameterByName(vertex_gxp, "a_uv");
     const SceGxmProgramParameter* a_color = sceGxmProgramFindParameterByName(vertex_gxp, "a_color");

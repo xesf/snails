@@ -1,5 +1,7 @@
+#include "core/log.h"
 #include "screens/how_to_play_screen.h"
 
+#include "core/log.h"
 #include "configuration/game_settings.h"
 #include "resources/resource_manager.h"
 #include "snails_game.h"
@@ -33,6 +35,17 @@ void UICloseButton::set_face_type(ButtonFaceType t) {
 
 // --- UISnailsWindow ----------------------------------------------------------------------------------
 
+// As the board's "?" overhangs its top-left corner, the close icon overhangs the top-right one, measured on the
+// board's picture (centred in the control, drawn at the content's scale). The original put it at 2600 native units,
+// which only reached the corner on a screen smaller than the native one.
+void UISnailsWindow::place_close_button() {
+  UIImage* img = board_->board_image();
+  if (!img) return;
+  f32 w = img->width() * img->scale().x;
+  f32 left = (board_->width() - w) / 2;
+  btn_close_->set_position(Vector2(left + w - btn_close_->width() - pixels_to_units_x(4), -pixels_to_units_y(14)));
+}
+
 UISnailsWindow::UISnailsWindow(UIScreen* owner) : UIControl(owner) {
   board_ = make_ref<UISnailsBoard>(owner, UISnailsBoard::BoardType::LightWoodMediumLong);
   board_->set_parent_alignment(align::HorizontalyVertically);
@@ -55,7 +68,7 @@ UISnailsWindow::UISnailsWindow(UIScreen* owner) : UIControl(owner) {
   btn_button2_->name = "Button 2";
   board_->controls().add(btn_button2_);
   btn_close_ = make_ref<UICloseButton>(owner);
-  btn_close_->set_position(native_resolution(Vector2(2600, 0)));
+  place_close_button();
   btn_close_->on_press.add(H::bind<UISnailsWindow, &UISnailsWindow::btn_close_on_press>(this));
   board_->controls().add(btn_close_);
   set_button_caption_type(ButtonType::Dismiss);

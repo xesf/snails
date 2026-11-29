@@ -76,7 +76,7 @@ void MainMenuScreen::on_load() {
   mnu_main_->add_menu_item("MNU_ITEM_OPTIONS", H::bind<MainMenuScreen, &MainMenuScreen::on_options>(this), 0);
   if (settings().show_quit_options)
     mnu_main_->add_menu_item("MNU_ITEM_QUIT", H::bind<MainMenuScreen, &MainMenuScreen::on_quit>(this), InputBase::Back, true);
-  else
+  else if (settings().back_quits_game)
     on_back.add(H::bind<MainMenuScreen, &MainMenuScreen::on_back_confirm>(this));
 
   btn_purchase_ = make_ref<UISnailsButton>(this, "BTN_PURCHASE", UISnailsButton::ButtonSizeType::Medium, InputBase::None,

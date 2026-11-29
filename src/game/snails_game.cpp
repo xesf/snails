@@ -37,6 +37,7 @@ void SnailsGame::load_settings() {
     BrainSettings& b = game_settings_;
     b.use_touch = b.use_gamepad = b.use_mouse = true;
     b.with_rumble = false;
+    game_settings_.back_quits_game = false;  // the PS button leaves the app; Circle only goes back
     b.live_input_switching = true;
     b.set_gamepad_mode(false);
   }
