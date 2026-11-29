@@ -662,10 +662,12 @@ void ScreenNavigator::load_group(StrView group) {
     BRAIN_LOG_ERROR("screen group '%.*s' not found", (int)group.len, group.ptr);
     return;
   }
+  String missing;  // one line for the whole group, not one error per screen
   for (const ScreensData::ScreenData& sd : g->screens) {
     Screen* s = factory_ ? factory_(this, sd.screen_id) : nullptr;
     if (!s) {
-      BRAIN_LOG_ERROR("Could not create screen with Id [%s]. Please check the game's screen factory", sd.screen_id.c_str());
+      if (!missing.empty()) missing.append(", ");
+      missing.append(sd.screen_id.view());
       continue;
     }
     Ref<Screen> screen(s);
@@ -676,6 +678,8 @@ void ScreenNavigator::load_group(StrView group) {
     screen->initialize_from_content();
     screens_.push(screen);
   }
+  if (!missing.empty())
+    BRAIN_LOG_INFO("screens not available yet (the factory returned none): %s", missing.c_str());
   current_group_ = group;
   has_group_ = true;
 }
@@ -816,7 +820,7 @@ void ScreenNavigator::process_action(Action& a, BrainGameTime& t) {
     case ActionType::PopUp: {
       Screen* p = find_screen(a.screen_id);
       if (!p) {
-        BRAIN_LOG_ERROR("Could not find screen with Id %s", a.screen_id.c_str());
+        BRAIN_LOG_WARN("screen %s is not available yet", a.screen_id.c_str());
         return;
       }
       p->started_ = false;
@@ -833,7 +837,7 @@ void ScreenNavigator::process_action(Action& a, BrainGameTime& t) {
     case ActionType::NavigateTo: {
       Screen* s = find_screen(a.screen_id);
       if (!s) {
-        BRAIN_LOG_ERROR("Could not find screen with Id %s", a.screen_id.c_str());
+        BRAIN_LOG_WARN("screen %s is not available yet", a.screen_id.c_str());
         return;
       }
       if (Screen* cur = active_screen()) cur->on_close();
