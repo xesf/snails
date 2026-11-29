@@ -52,7 +52,7 @@ Box* Box::create_and_deploy(BoxType type, Vector2 position) {
   box->snap_it();
   box->update_bounding_box();
   st->add_object_in_runtime(obj);
-  st->board().set_tile_at(nullptr, box->board_x(), box->board_y());  // Tile.Empty()
+  st->board().set_tile_at(Tile::empty(), box->board_x(), box->board_y());
   box->box_deployed();
   return box;
 }

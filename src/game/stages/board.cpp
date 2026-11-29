@@ -524,6 +524,15 @@ void Board::remove_coincident_path_segments() {
   node_add_list_.clear();
 }
 
+const Tile* Tile::empty() {
+  static Tile* tile = [] {
+    Tile* t = new Tile();  // never freed: lives as long as the program, like a static
+    t->breakable_ = false;
+    return t;
+  }();
+  return tile;
+}
+
 TileCell* Board::set_tile_at_without_paths(const Tile* tile, i32 col, i32 row) {
   bool add_to_draw = false;
   TileCell* c = cell(row, col);

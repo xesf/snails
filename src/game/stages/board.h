@@ -48,6 +48,9 @@ class Tile : public Object2D {
   ThemeType valid_themes = ThemeType::All;
 
   Tile();
+  // Tile.Empty(): a tile without a sprite that is not breakable, such as the one under a box
+  // deployed at runtime. The original made a new one per call; they are all alike, so one is shared.
+  static const Tile* empty();
   bool is_breakable() const { return breakable_; }
   void load_content();
   void draw(Vector2 pos) const;
