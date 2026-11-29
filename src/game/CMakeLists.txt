@@ -18,6 +18,8 @@ add_library(snails_game STATIC consts.cpp configuration/game_settings.cpp stages
   stage_objects/basic_objects.cpp stage_objects/box.cpp tool_objects/tool_object.cpp
   stages/gameplay_input.cpp stages/stage_cursor.cpp stages/hud/stage_hud.cpp screens/gameplay_screen.cpp
   screens/in_game_screens.cpp screens/credits_screen.cpp
-  screens/awards_screen.cpp screens/how_to_play_screen.cpp tutorials/tutorial.cpp stage_objects/tutorial_sign.cpp)
+  screens/awards_screen.cpp screens/how_to_play_screen.cpp tutorials/tutorial.cpp stage_objects/tutorial_sign.cpp
+  stage_objects/explosion.cpp stage_objects/dynamite_box.cpp stage_objects/salt_trampoline_pickable.cpp
+  stage_objects/stage_prop.cpp)
 target_include_directories(snails_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(snails_game PUBLIC brain)

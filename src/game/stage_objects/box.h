@@ -38,7 +38,7 @@ class Box : public TileObject {
 
  protected:
   enum class BoxDeployStatus : u8 { Deploying, Deployed };
-  void box_deployed(bool add_tile, bool add_paths, bool check_collisions);
+  virtual void box_deployed(bool add_tile, bool add_paths, bool check_collisions);
   void add_tile_with_paths();
   void set_sprite_when_idle();
   // SwitchObjects: the ISwitchable objects to switch on come with Switch.

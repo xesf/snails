@@ -7,6 +7,8 @@
 #include "resources/resource_manager.h"
 #include "snails_game.h"
 #include "stage_objects/box.h"
+#include "stage_objects/explosion.h"
+#include "stage_objects/salt_trampoline_pickable.h"
 #include "stages/gameplay_input.h"
 #include "stages/levels.h"
 #include "stages/stage.h"
@@ -53,13 +55,22 @@ ToolObject::ToolObject(ToolObjectType t) : type(t) {
 ToolObject* ToolObject::create(ToolObjectType t) {
   switch (t) {
     case ToolObjectType::Box: return new ToolBox();
-    case ToolObjectType::Copper: return new ToolCrate(ToolObjectType::Copper);  // ToolCopper
-    default: return nullptr;  // not ported yet
+    case ToolObjectType::Copper:  // ToolCopper
+    case ToolObjectType::DynamiteBox:
+    case ToolObjectType::DynamiteBoxTriggered:
+    case ToolObjectType::DirectionalBoxCW:
+    case ToolObjectType::DirectionalBoxCCW: return new ToolCrate(t);
+    case ToolObjectType::Salt: return new ToolSalt();
+    case ToolObjectType::Vitamin: return new ToolDropObject(t, "VITAMIN");
+    case ToolObjectType::Apple: return new ToolDropObject(t, "APPLE");
+    case ToolObjectType::Dynamite: return new ToolDynamite();
+    case ToolObjectType::Trampoline: return new ToolTrampoline();
+    default: return nullptr;  // EndMission was never a toolbox tool
   }
 }
 
 ToolObject* ToolObject::clone() const {
-  ToolObject* t = create(type);
+  ToolObject* t = create(type);  // a copy of the same class (ToolDropObject keeps its object id)
   if (t) t->copy(*this);
   return t;
 }
@@ -257,6 +268,123 @@ bool ToolCrate::is_valid_at_position(Vector2 position) {
   if (y + 1 < board.rows() && board.tile_at(y + 1, x)) return true;
   if (y > 0 && board.tile_at(y - 1, x)) return true;
   return false;
+}
+
+// --- ToolSalt ----------------------------------------------------------------------------------------
+
+void ToolSalt::load_content() {
+  ToolObject::load_content();
+  object_sprite = rm().sprite("spriteset/player-cursor", "SaltCursor", CACHE_STATIC);
+  hot_spot_sprite_ = rm().sprite(resource_id, "SaltCursorHotSpot", CACHE_TEMPORARY);
+  if (object_sprite) bs_hot_spot_ = object_sprite->bounding_box();
+  hot_spot_rotation_ = 0;
+}
+
+void ToolSalt::action(Vector2 position) {
+  ToolObject::action(position);
+  BoundingSquare bs = hot_spot(position.x, position.y);
+  BoardPathNode* node = nearest_clicked_path(bs, position);
+  if (!node) return;
+  const PathSegment& seg = *node->value;
+  f32 cx = bs.left() + bs.width() / 2, cy = bs.top() + bs.height() / 2;
+  f32 px = 0, py = 0;
+  Salt::SaltPosition pos = Salt::SaltPosition::None;
+  switch (seg.wall_type()) {
+    case PathSegment::SegmentType::Floor: px = cx, py = seg.p0().y, pos = Salt::SaltPosition::Floor; break;
+    case PathSegment::SegmentType::LeftWall: px = seg.p0().x, py = cy, pos = Salt::SaltPosition::Left; break;
+    case PathSegment::SegmentType::RightWall: px = seg.p0().x, py = cy, pos = Salt::SaltPosition::Right; break;
+    case PathSegment::SegmentType::Ceiling: px = cx, py = seg.p0().y, pos = Salt::SaltPosition::Ceiling; break;
+    default: return;
+  }
+  Ref<StageObject> obj = Stage::current()->stage_data().object(Salt::ID);
+  if (!obj || obj->type() != StageObjectType::Salt) return;
+  static_cast<Salt*>(obj.get())->place_on_path(px, py, pos, node);
+  Stage::current()->add_object_in_runtime(obj);
+}
+
+bool ToolSalt::is_valid_at_position(Vector2 position) {
+  Array<QuadtreeContainable*> paths;
+  Stage::current()->board().quadtree().colliding_objects(hot_spot(position.x, position.y), Stage::QUADTREE_PATH_LIST_IDX, paths);
+  return !paths.empty();
+}
+
+void ToolSalt::draw_cursor(Vector2 position, bool enabled) {
+  if (!enabled || !hot_spot_sprite_) return;
+  Vector2 c(bs_hot_spot_.left() + bs_hot_spot_.width() / 2, bs_hot_spot_.top() + bs_hot_spot_.height() / 2);
+  hot_spot_sprite_->draw(Stage::current()->sprite_batch(), position + c, 0, hot_spot_rotation_);
+}
+
+void ToolSalt::set_cursor_on_board(bool enabled) {
+  if (Cursor* c = services().cursor) c->set_cursor(enabled ? game_cursors::Salt : game_cursors::SaltForbidden);
+}
+
+// --- ToolDropObject (ToolVitamin, ToolApple) -----------------------------------------------------------
+
+void ToolDropObject::action(Vector2 position) {
+  if (quantity() <= 0) return;
+  ToolObject::action(position);
+  Ref<StageObject> obj = Stage::current()->stage_data().object(object_);
+  if (!obj) return;
+  obj->set_position(position);
+  obj->update_bounding_box();
+  Stage::current()->add_object_in_runtime(obj);
+}
+
+// --- ToolDynamite ------------------------------------------------------------------------------------
+
+void ToolDynamite::load_content() {
+  ToolObject::load_content();
+  hot_spot_sprite_ = rm().sprite("spriteset/dynamite/DynamiteRadius", CACHE_TEMPORARY);
+  hot_spot_rotation_ = 0;
+}
+
+void ToolDynamite::action(Vector2 position) {
+  if (quantity() <= 0) return;
+  ToolObject::action(position);
+  Ref<StageObject> obj = Stage::current()->stage_data().object(Dynamite::ID);
+  if (!obj) return;
+  obj->set_position(position);
+  obj->update_bounding_box();
+  Stage::current()->add_object_in_runtime(obj);
+}
+
+void ToolDynamite::on_select() {
+  ToolObject::on_select();
+  if (dynamite_) return;
+  dynamite_ = Stage::current()->stage_data().object(Dynamite::ID);
+  if (dynamite_ && dynamite_->type() == StageObjectType::Dynamite) static_cast<Dynamite*>(dynamite_.get())->extinguish();
+}
+
+void ToolDynamite::draw_cursor(Vector2 position, bool enabled) {
+  if (dynamite_) {
+    dynamite_->set_position(position);
+    dynamite_->draw(false);
+  }
+  if (enabled && hot_spot_sprite_) hot_spot_sprite_->draw(Stage::current()->sprite_batch(), position, 0, hot_spot_rotation_);
+}
+
+// --- ToolTrampoline ----------------------------------------------------------------------------------
+
+void ToolTrampoline::on_select() {
+  ToolObject::on_select();
+  trampoline_ = Stage::current()->stage_data().object(Trampoline::ID);
+}
+
+void ToolTrampoline::action(Vector2 position) {
+  if (quantity() <= 0) return;
+  ToolObject::action(position);
+  Ref<StageObject> obj = Stage::current()->stage_data().object(Trampoline::ID);
+  if (!obj) return;
+  obj->set_position(position);
+  obj->update_bounding_box();
+  obj->initialize();
+  Stage::current()->add_object_in_runtime(obj);
+}
+
+void ToolTrampoline::draw_cursor(Vector2 position, bool) {
+  if (!trampoline_) return;
+  trampoline_->set_position(position);
+  trampoline_->draw(false);
 }
 
 }  // namespace snails

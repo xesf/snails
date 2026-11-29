@@ -1,6 +1,7 @@
 #pragma once
 // Port of SnailsEngine/ToolObjects: ToolObject (a tools-menu entry and its placement rules), ToolCrate
-// and ToolBox. The other tools come with the objects they place; ToolObject::create returns null for them.
+// and the tools that place each object (box, copper, the dynamite boxes, the directional boxes, salt,
+// vitamin, apple, dynamite and trampoline).
 
 #include "graphics/object2d.h"
 #include "resources/text_font.h"
@@ -84,6 +85,64 @@ class ToolCrate : public ToolObject {
 
  private:
   const char* crate_object_id_ = nullptr;  // the box in the StageData object list
+};
+
+class ToolSalt : public ToolObject {
+ public:
+  static constexpr const char* ID = "TOOL_SALT";
+  ToolSalt() : ToolObject(ToolObjectType::Salt) {}
+  void load_content() override;
+  void action(Vector2 position) override;
+  bool is_valid_at_position(Vector2 position) override;
+  void update(const BrainGameTime& t) override { hot_spot_rotation_ += 0.03f * (f32)t.elapsed_game().total_ms(); }
+  void draw_cursor(Vector2 position, bool enabled) override;
+  void set_cursor_on_board(bool enabled) override;
+
+ private:
+  BoundingSquare hot_spot(f32 x, f32 y) const {
+    return BoundingSquare(Vector2(x + bs_hot_spot_.upper_left.x, y + bs_hot_spot_.upper_left.y), bs_hot_spot_.width(), bs_hot_spot_.height());
+  }
+  BoundingSquare bs_hot_spot_;
+  const Sprite* hot_spot_sprite_ = nullptr;
+  f32 hot_spot_rotation_ = 0;
+};
+
+// ToolVitamin, ToolApple: drop the object where the cursor is.
+class ToolDropObject : public ToolObject {
+ public:
+  ToolDropObject(ToolObjectType t, const char* object) : ToolObject(t), object_(object) {}
+  void action(Vector2 position) override;
+
+ private:
+  const char* object_;
+};
+
+class ToolDynamite : public ToolObject {
+ public:
+  static constexpr const char* ID = "TOOL_DYNAMITE";
+  ToolDynamite() : ToolObject(ToolObjectType::Dynamite) {}
+  void load_content() override;
+  void action(Vector2 position) override;
+  void on_select() override;
+  void update(const BrainGameTime& t) override { hot_spot_rotation_ += 0.01f * (f32)t.elapsed_game().total_ms(); }
+  void draw_cursor(Vector2 position, bool enabled) override;
+
+ private:
+  const Sprite* hot_spot_sprite_ = nullptr;
+  f32 hot_spot_rotation_ = 0;
+  Ref<StageObject> dynamite_;  // drawn with the cursor
+};
+
+class ToolTrampoline : public ToolObject {
+ public:
+  static constexpr const char* ID = "TOOL_TRAMPOLINE";
+  ToolTrampoline() : ToolObject(ToolObjectType::Trampoline) {}
+  void on_select() override;
+  void action(Vector2 position) override;
+  void draw_cursor(Vector2 position, bool enabled) override;
+
+ private:
+  Ref<StageObject> trampoline_;
 };
 
 class ToolBox : public ToolCrate {

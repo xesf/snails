@@ -678,6 +678,10 @@ void Stage::init_from_record(const Record& r) {
     obj->load_content();
     obj->initialize();
     obj->stage_initialize();
+    if (!obj->sprite()) {  // the original threw on a missing sprite
+      BRAIN_LOG_ERROR("stage object %s (%s) has no sprite; skipped", obj->unique_id.c_str(), obj->id.c_str());
+      continue;
+    }
     obj->update_bounding_box();
     obj->update_crate_collision_bounding_box();
     if (obj->as_liquid()) with_liquids = true;

@@ -8,6 +8,7 @@
 #include "resources/resource_manager.h"
 #include "snails_game.h"
 #include "stage_objects/basic_objects.h"
+#include "stage_objects/explosion.h"
 #include "stages/stage.h"
 #include "stages/stage_data.h"
 
@@ -790,8 +791,10 @@ void Snail::init_from_record(const Record& r) {
 }
 
 void Snail::kill_by_explosion(Explosion* e) {
-  // Explosion.ExplosionSource is Box (or a subclass) / Dynamite: counted with the Explosion port.
-  (void)e;
+  if (!is_evil_snail() && e) {
+    if (e->source_is_box()) count_death(PlayerStats::CrateExplosion);
+    if (e->source_is_dynamite()) count_death(PlayerStats::Dynamite);
+  }
   kill_with_projection();
   on_kill();
 }
