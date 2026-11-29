@@ -11,6 +11,8 @@ add_library(snails_game STATIC consts.cpp configuration/game_settings.cpp stages
             screens/controls/screen_bars.cpp screens/snails_screen.cpp
             screens/controls/intro_picture.cpp screens/controls/snails_menu.cpp
             screens/main_menu_screen.cpp screens/options_screen.cpp formater.cpp
-            screens/controls/stage_controls.cpp screens/theme_selection.cpp)
+            screens/controls/stage_controls.cpp screens/theme_selection.cpp
+            enum_parse.cpp stages/board.cpp stages/stage_object.cpp stages/stage_stats.cpp stages/background_layer.cpp
+            stages/in_game_camera.cpp stages/stage_data.cpp stages/stage.cpp stage_objects/stage_object_factory.cpp)
 target_include_directories(snails_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(snails_game PUBLIC brain)

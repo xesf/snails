@@ -34,6 +34,9 @@ struct ThemeSettings {
 
 const char* theme_type_name(ThemeType t);
 
+class Stage;
+class StageData;
+
 class Levels {
  public:
   static constexpr i32 CUSTOM_STAGE_NR = 9999;
@@ -73,6 +76,14 @@ class Levels {
   static i32 unlocked_stages_needed(ThemeType theme_to_unlock, ThemeType theme);
   bool is_locked_in_demo(ThemeType theme) const;
 
+  // Stage loading (LoadStage, LoadContent, ReloadStageData, UnloadContent).
+  StageData* stage_data() const { return stage_data_; }
+  Stage* stage() const { return stage_; }
+  Stage* load_stage(ThemeType theme, i32 stage_nr);
+  Stage* load_stage(StrView stage_id, bool for_gameplay = true);
+  void unload_content();
+  ~Levels();
+
  private:
   Levels() = default;
   static Levels* instance_;
@@ -81,6 +92,12 @@ class Levels {
   bool has_theme_[NUM_THEMES] = {};
   ThemeSettings theme_settings_[NUM_THEMES];
   i32 stage_idx_ = 0;
+  StageData* stage_data_ = nullptr;
+  Stage* stage_ = nullptr;
+  String previous_theme_;
+  void load_content();
+  void reload_stage_data();
+  void unload_current_stage();
 };
 
 }  // namespace snails

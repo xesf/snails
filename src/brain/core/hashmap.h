@@ -58,6 +58,7 @@ class U32Map {
 template <typename V>
 class StrMap {
  public:
+  const V* find(StrView key) const { return const_cast<StrMap*>(this)->find(key); }
   V* find(StrView key) {
     Bucket* b = buckets_.find(fnv1a32(key.ptr, key.len));
     if (!b) return nullptr;

@@ -1,0 +1,553 @@
+#include "stages/stage.h"
+
+#include <math.h>
+
+#include "audio/audio_managers.h"
+#include "configuration/game_settings.h"
+#include "resources/resource_manager.h"
+#include "snails_game.h"
+#include "stage_objects/snail.h"
+#include "stages/stage_data.h"
+#include "stages/stage_object.h"
+
+namespace snails {
+
+Stage* Stage::current_ = nullptr;
+Stage::StageLoadingContext Stage::loading_context = Stage::StageLoadingContext::Gameplay;
+
+static PlayerProfile* profile() {
+  SnailsGame* g = SnailsGame::instance();
+  return g ? g->profiles().current_profile() : nullptr;
+}
+
+template <typename T>
+static void remove_value(Array<T>& a, const T& v) {
+  for (u32 i = 0; i < a.size(); ++i)
+    if (a[i] == v) {
+      a.remove_at(i);
+      return;
+    }
+}
+
+Stage::Stage(const LevelStage& ls)
+    : level_stage(ls), gold_medal_criteria(this), silver_medal_criteria(this), bronze_medal_criteria(this), board_(new Board()),
+      camera_(this) {
+  current_ = this;
+  stage_area_ = BoundingSquare(Vector2(), Vector2((f32)services().screen_width, (f32)services().screen_height));
+  hud_center_ = Vector2((f32)services().screen_width / 2, (f32)services().screen_height / 2);
+}
+
+Stage::~Stage() {
+  for (ParticlesEffect* p : particles) delete p;
+  // The objects reference the board's quadtree; drop them first.
+  snails.clear();
+  objects.clear();
+  objects_add.clear();
+  graveyard_.clear();
+  delete board_;
+  if (current_ == this) current_ = nullptr;
+}
+
+StageData& Stage::stage_data() const { return *Levels::current()->stage_data(); }
+SpriteBatch& Stage::sprite_batch() const { return *services().sprite_batch; }
+Color Stage::shadow_color() const { return Levels::current_theme_settings ? Levels::current_theme_settings->shadow_color : Color(); }
+
+void Stage::set_mission_state(MissionStateType s) {
+  if (mission_state_ != s) mission_state_ = s;  // StageHUD.MissionStateChanged, with the HUD
+}
+
+Vector2 Stage::startup_camera_poi() const {
+  return Vector2((startup_center.x - 1) * TILE_WIDTH + TILE_WIDTH / 2, (startup_center.y - 1) * TILE_HEIGHT + TILE_HEIGHT / 2);
+}
+
+void Stage::initialize() {
+  stats = StageStats();
+  stats.set_num_snails_to_save(level_stage.snails_to_save);
+  if (level_stage.goal == GoalType::TimeAttack) stats.timer = level_stage.target_time;
+  camera_.initialize();
+  if (SnailsGame* g = SnailsGame::instance()) g->set_active_camera(&camera_);
+  for (const Ref<SnailsBackgroundLayer>& l : layers) l->initialize();
+  stage_ended_timer_ = 0;
+  mission_state_check_timer_ = 0;
+  if (SnailsGame* g = SnailsGame::instance()) g->reset_game_time();
+  startup_tutorial_topics.clear();
+  if (!startup_topics_string.empty()) {
+    StrView s = startup_topics_string;
+    u32 start = 0;
+    for (u32 i = 0; i <= s.len; ++i)
+      if (i == s.len || s[i] == ',') {
+        String part(s.sub(start, i - start));
+        startup_tutorial_topics.push((i32)strtol(part.c_str(), nullptr, 10));
+        start = i + 1;
+      }
+  }
+}
+
+void Stage::load_content() {
+  board_->load_content();
+  stats.set_num_snails_to_release(total_snails_to_release());
+  for (const Ref<SnailsBackgroundLayer>& l : layers) l->load_content(*services().resources);
+  set_mission_state(MissionStateType::Starting);
+  mission_failed_reason_ = MissionFailedReasonType::Incomplete;
+  camera_.set_origin_to_hud_center(hud_center_);
+  stage_completed_sound_ = services().resources->sample(audio_tags::STAGE_COMPLETED, CACHE_TEMPORARY);
+}
+
+i32 Stage::total_snails_to_release() const {
+  i32 n = 0;
+  for (const Ref<StageObject>& o : objects)
+    if (o->type() == StageObjectType::StageEntrance) n += o->snails_to_release_for_stats();
+  return n;
+}
+
+void Stage::on_open_transition_ended() {}  // shows the startup tutorial topics, with the tutorial
+
+void Stage::start() {
+  if (startup_camera_poi() != Vector2()) camera_.move_to(startup_camera_poi());
+  else camera_.move_to_origin();
+  if (settings().max_zoom_out != 1.0f) {
+    camera_.full_zoom_out();
+    camera_.center_in_stage();
+  }
+  state = StageState::Startup;
+}
+
+void Stage::startup_ended() {
+  state = StageState::Playing;
+  set_mission_state(MissionStateType::Running);
+  camera_.stage_startup_zoom_in(startup_camera_poi());
+  for (const Ref<StageObject>& o : objects) o->stage_startup_phase_ended();
+}
+
+void Stage::update_mission_state(const BrainGameTime& t) {
+  if (mission_state_ == MissionStateType::Running) {
+    mission_state_check_timer_ += t.elapsed_game().total_ms();
+    if (mission_state_check_timer_ > STAGE_MISSION_CHECK_TIMER) {
+      mission_state_check_timer_ = 0;
+      MissionStateType prev = mission_state_;
+      set_mission_state(check_mission_state(mission_failed_reason_));
+      if (prev != mission_state_) {
+        if (mission_state_ == MissionStateType::Completed) {
+          if (stage_completed_sound_) stage_completed_sound_->play();
+          stage_completed_delay_ = stats.num_snails_active() > 0 ? STAGE_COMPLETION_DELAY_MORE_SNAILS : STAGE_COMPLETION_DELAY;
+          stats.time_taken = stats.timer;
+          if (level_stage.goal == GoalType::TimeAttack) stats.time_taken = TimeSpan{level_stage.target_time.ticks - stats.timer.ticks};
+        } else if (mission_state_ == MissionStateType::Failed) {
+          stage_completed_delay_ = STAGE_FAILED_DELAY;
+          state = StageState::Ended;
+        }
+      }
+    }
+  } else if ((stats.num_snails_active() == 0 && stats.num_snails_to_release() == 0) || mission_state_ == MissionStateType::Failed) {
+    stage_ended_timer_ += t.elapsed_real().total_ms();
+    if (stage_ended_timer_ > stage_completed_delay_) end_mission();
+  }
+}
+
+void Stage::update(const BrainGameTime& t) {
+  if (state == StageState::Startup) {
+    camera_.update(t);
+    board_->update(t);
+    for (const Ref<SnailsBackgroundLayer>& l : layers) l->update(&t, false);
+    return;
+  }
+  update_mission_state(t);
+  camera_.update(t);
+  for (const Ref<SnailsBackgroundLayer>& l : layers) l->update(&t, true);
+  board_->update(t);
+  for (u32 i = 0; i < objects.size(); ++i) objects[i]->update(t);  // indices: updates may append
+  for (u32 i = 0; i < snails.size(); ++i) snails[i]->update(t);
+  for (u32 i = 0; i < objects.size(); ++i) objects[i]->after_update(t);
+  for (u32 i = 0; i < snails.size(); ++i) snails[i]->after_update(t);
+  for (ParticlesEffect* p : particles)
+    if (!p->ended) p->update(t);
+  process_objects_to_remove();
+  process_particles_to_remove();
+  process_objects_to_add();
+  if (PlayerProfile* p = profile()) p->player_stats.total_playing_time.ticks += t.elapsed_real().ticks;
+}
+
+void Stage::begin_stage_batch() {
+  SpriteBatchState st;  // Begin(Immediate, AlphaBlend, CurrentSampler, null, null, Camera.StageRenderEffect)
+  st.sort = SpriteSortMode::Immediate;
+  st.blend = BlendMode::AlphaBlend;
+  st.transform = camera_.transform * services().render_transform;
+  sprite_batch().begin(st);
+}
+
+void Stage::draw_layers(LayerType type) {
+  for (const Ref<SnailsBackgroundLayer>& l : layers) {
+    if (l->layer_type != type) continue;
+    SpriteBatchState st;  // Begin(.., layer.BackgroundEffect)
+    st.sort = SpriteSortMode::Immediate;
+    st.blend = BlendMode::AlphaBlend;
+    st.transform = l->world * services().render_transform;
+    sprite_batch().begin(st);
+    l->draw(sprite_batch());
+    sprite_batch().end();
+  }
+}
+
+void Stage::draw_objects(bool shadow, bool for_water_shade) {
+  if (on_before_objects_draw) on_before_objects_draw(shadow, sprite_batch());
+  for (StageObject* o : background_objects_draw_list) o->draw(shadow);
+  for (const Ref<Snail>& s : snails) s->draw(shadow);
+  board_->draw_background(shadow);
+  for (StageObject* o : foreground_water_draw_list)
+    if (!for_water_shade || !o->as_liquid()) o->draw(shadow);
+  board_->draw(shadow);
+  if (for_water_shade) return;
+  for (StageObject* o : foreground_objects_draw_list) o->draw(shadow);
+  for (StageObject* o : background_objects_draw_list) o->foreground_draw();
+  for (ParticlesEffect* p : particles)
+    if (!p->ended) p->draw(sprite_batch());
+}
+
+void Stage::draw() {
+  draw_layers(LayerType::Background);
+  begin_stage_batch();
+  if (with_shadows) draw_objects(true, false);
+  draw_objects(false, false);
+  sprite_batch().end();
+  draw_layers(LayerType::Foreground);
+  // LightManager.Draw, StageHUD.Draw and Cursor.Draw come with those systems.
+}
+
+void Stage::draw_for_thumbs() {
+  camera_.move_to(startup_camera_poi());
+  camera_.update_transform();
+  for (const Ref<SnailsBackgroundLayer>& l : layers) l->update(nullptr, false);
+  draw_layers(LayerType::Background);
+  begin_stage_batch();
+  draw_objects(false, false);
+  sprite_batch().end();
+  draw_layers(LayerType::Foreground);
+}
+
+Stage::MissionStateType Stage::check_mission_state(MissionFailedReasonType& reason) const {
+  reason = MissionFailedReasonType::Incomplete;
+  GoalType goal = level_stage.goal;
+  if (goal == GoalType::SnailDelivery || goal == GoalType::SnailKiller || goal == GoalType::SnailKing) {
+    if (stats.timer.total_seconds() / 60.0 >= 60) {
+      reason = MissionFailedReasonType::TimeExpired;
+      return MissionStateType::Failed;
+    }
+  }
+  switch (goal) {
+    case GoalType::SnailDelivery:
+    case GoalType::TimeAttack:
+      if (stats.num_snails_safe() >= stats.num_snails_to_save()) return MissionStateType::Completed;
+      if (stats.num_snails_to_release() + stats.num_snails_safe() + stats.num_snails_active() < stats.num_snails_to_save()) {
+        reason = MissionFailedReasonType::NotEnoughSnails;
+        return MissionStateType::Failed;
+      }
+      if (goal == GoalType::TimeAttack && stats.timer.total_seconds() == 0) {
+        reason = MissionFailedReasonType::TimeExpired;
+        return MissionStateType::Failed;
+      }
+      break;
+    case GoalType::SnailKiller:
+      if (stats.num_snails_dead() >= level_stage.snails_to_release) return MissionStateType::Completed;
+      break;
+    case GoalType::SnailKing:
+      if (stats.snail_king_delivered) return MissionStateType::Completed;
+      if (stats.snail_king_dead) {
+        reason = MissionFailedReasonType::KingIsDead;
+        return MissionStateType::Failed;
+      }
+      break;
+  }
+  return MissionStateType::Running;
+}
+
+void Stage::process_objects_to_remove() {
+  for (StageObject* obj : objects_remove) {
+    if (Snail* s = obj->as_snail()) {
+      remove_snail(s);
+    } else {
+      for (u32 i = 0; i < objects.size(); ++i)
+        if (objects[i].get() == obj) {
+          graveyard_.push(objects[i]);
+          objects.remove_at(i);
+          break;
+        }
+    }
+    board_->remove_object_from_quadtree(obj);
+    remove_object_links(obj);
+  }
+  objects_remove.clear();
+}
+
+void Stage::process_collision_detection() {
+  for (const Ref<Snail>& s : snails) s->do_quadtree_collisions(QUADTREE_STAGEOBJ_LIST_IDX);
+}
+
+void Stage::process_particles_to_remove() {
+  for (u32 i = 0; i < particles.size();) {
+    if (particles[i]->ended) {
+      delete particles[i];
+      particles.remove_at(i);
+    } else {
+      ++i;
+    }
+  }
+}
+
+void Stage::add_snail(Ref<Snail> snail) {
+  board_->add_object_to_quadtree(snail.get(), QUADTREE_SNAIL_LIST_IDX);
+  snails.push(move(snail));
+}
+
+void Stage::process_objects_to_add() {
+  Array<Ref<StageObject>> add = objects_add;
+  objects_add.clear();
+  for (const Ref<StageObject>& o : add) {
+    o->update_bounding_box();  // a bounding box for new objects
+    add_object(o, true);
+  }
+}
+
+void Stage::add_object_in_runtime(Ref<StageObject> obj) { objects_add.push(move(obj)); }
+
+void Stage::add_object(Ref<StageObject> obj, bool launch_on_add_event) {
+  StageObject* o = obj.get();
+  objects.push(obj);
+  if (o->can_collide()) board_->add_object_to_quadtree(o, QUADTREE_STAGEOBJ_LIST_IDX);
+  if (o->as_liquid()) {
+    has_water = true;
+    foreground_water_draw_list.push(o);
+    liquid_objects.push(o);
+  } else if (o->as_tile_object()) {
+    foreground_water_draw_list.insert(0, o);
+  } else if (o->draw_in_foreground) {
+    foreground_objects_draw_list.push(o);
+  } else {
+    background_objects_draw_list.push(o);
+  }
+  if (launch_on_add_event) o->on_added_to_stage();
+}
+
+void Stage::remove_object(StageObject* obj) {
+  obj->stop_samples();
+  obj->dynamic_flags = dynamic_flags::IsDisposed;
+  objects_remove.push(obj);
+  if (obj->as_liquid()) {
+    remove_value(liquid_objects, obj);
+    remove_value(foreground_water_draw_list, obj);
+  } else if (obj->as_tile_object()) {
+    remove_value(foreground_water_draw_list, obj);
+  } else if (obj->draw_in_foreground) {
+    remove_value(foreground_objects_draw_list, obj);
+  } else {
+    remove_value(background_objects_draw_list, obj);
+  }
+  if (Snail* s = obj->as_snail()) {
+    if (s->allow_stage_statistics && !s->inactive_accounted) {
+      stats.set_num_snails_active(stats.num_snails_active() - 1);
+      s->inactive_accounted = true;
+    }
+  }
+  obj->on_stage_removed();
+}
+
+void Stage::remove_snail(Snail* snail) {
+  for (u32 i = 0; i < snails.size(); ++i)
+    if (snails[i].get() == snail) {
+      graveyard_.push(Ref<StageObject>(snails[i].get()));
+      snails.remove_at(i);
+      break;
+    }
+  if (snail->allow_stage_statistics && !snail->death_accounted) {
+    stats.set_num_snails_disposed(stats.num_snails_disposed() + 1);
+    snail->death_accounted = true;
+  }
+  if (snail->is_snail_king()) stats.snail_king_dead = true;
+}
+
+void Stage::remove_object_links(StageObject* obj) {
+  for (const Ref<StageObject>& o : objects)
+    if (o->with_links() && o->is_linked_to(obj)) o->remove_linked_object(obj);
+}
+
+void Stage::set_object_links() {
+  for (const Ref<StageObject>& o : objects) {
+    StrView ls = o->link_string;
+    if (!ls.len) continue;
+    u32 start = 0;
+    for (u32 i = 0; i <= ls.len; ++i) {
+      if (i < ls.len && ls[i] != ';') continue;
+      StageObject* linked = object_by_id(ls.sub(start, i - start));
+      if (linked) o->add_linked_object(linked);
+      start = i + 1;
+    }
+  }
+}
+
+StageObject* Stage::object_by_id(StrView uid) const {
+  for (const Ref<StageObject>& o : objects)
+    if (o->unique_id == uid) return o.get();
+  return nullptr;
+}
+
+void Stage::dispose_object(StageObject* obj) {
+  remove_object(obj);
+  obj->static_flags = static_flags::None;
+  obj->dynamic_flags = dynamic_flags::IsDisposed | dynamic_flags::IsDead;
+}
+
+void Stage::send_explosion_notification(Explosion* e) {
+  for (u32 i = 0; i < objects.size(); ++i) {
+    StageObject* o = objects[i].get();
+    if (!o->is_dead() && !o->is_disposed()) o->on_explosion(e);
+  }
+}
+
+void Stage::pause_game() {
+  if (is_paused) return;
+  is_paused = true;
+  if (services().samples) services().samples->pause_all();
+  if (services().music) services().music->pause_music();
+}
+
+void Stage::resume_game() {
+  is_paused = false;
+  if (services().samples) {
+    services().samples->resume_all();
+    services().samples->use_audible_bounding_square = true;
+  }
+  if (services().music) services().music->resume_music();
+  if (services().cursor) services().cursor->set_visible(settings().show_cursor);
+}
+
+void Stage::quit_stage() {
+  if (services().music) services().music->stop_music();
+}
+
+void Stage::end_mission() {
+  if (services().samples) services().samples->stop_all();
+  compute_stage_score();
+  if (SnailsGame* g = SnailsGame::instance()) g->profiles().save();
+  // Navigation to StageCompleted / MissionFailed comes with the in-game screens.
+  state = StageState::Ended;
+}
+
+void Stage::restart_mission() {
+  if (services().samples) services().samples->stop_all();
+  if (services().music) services().music->fade_music(0, 500);
+}
+
+i32 Stage::coin_points() const {
+  return stats.num_bronze_coins * BONUS_BRONZE_COINS + stats.num_silver_coins * BONUS_SILVER_COINS + stats.num_gold_coins * BONUS_GOLD_COINS;
+}
+
+i32 Stage::time_points() const {
+  if (level_stage.goal == GoalType::TimeAttack) {
+    TimeSpan ts = stats.timer;
+    i64 secs = (i64)ts.hours() * 3600 + (i64)ts.minutes() * 60 + ts.seconds();
+    if (ts.milliseconds() > 0) {
+      if (ts.seconds() < 59) secs += 1;
+      else secs = (i64)ts.hours() * 3600 + ((i64)ts.minutes() + 1) * 60;
+    }
+    return (i32)secs * BONUS_TIME_TAKEN;
+  }
+  return total_seconds_below_target_time() * BONUS_TIME_TAKEN;
+}
+
+i32 Stage::snails_delivered_points(i32& total) const {
+  if (level_stage.goal == GoalType::SnailKiller) {
+    total = stats.num_snails_dead();
+    return stats.num_snails_dead() * BONUS_SNAILS_DELIVERED;
+  }
+  total = stats.num_snails_safe();
+  return stats.num_snails_safe() * BONUS_SNAILS_DELIVERED;
+}
+
+i32 Stage::total_seconds_below_target_time() const {
+  if (stats.timer.ticks < level_stage.target_time.ticks)
+    return (i32)ceil(TimeSpan{level_stage.target_time.ticks - stats.timer.ticks}.total_seconds());
+  return 0;
+}
+
+void Stage::compute_stage_score() {
+  i32 total = 0;
+  stats.time_points_won = time_points();
+  stats.snails_delivered_points_won = snails_delivered_points(total);
+  stats.coin_points_won = coin_points();
+  stats.total_score = stats.snails_delivered_points_won + stats.time_points_won + stats.coin_points_won;
+  stats.medal_won = MedalType::Bronze;
+  f64 taken = floor(stats.time_taken.total_seconds());
+  auto meets = [&](const MedalScoreCriteria& c, bool strict_time) {
+    f64 need = floor(c.time_needed.total_seconds());
+    return stats.total_score >= c.score() && total >= c.snails_needed && (strict_time ? taken < need : taken <= need) &&
+           stats.num_bronze_coins >= c.bronze_coins_needed && stats.num_silver_coins >= c.silver_coins_needed &&
+           stats.num_gold_coins >= c.gold_coins_needed;
+  };
+  if (meets(gold_medal_criteria, false)) stats.medal_won = MedalType::Gold;
+  else if (meets(silver_medal_criteria, true)) stats.medal_won = MedalType::Silver;  // "<" for silver, as in the original
+}
+
+void Stage::game_lost_focus() {
+  if (settings().pause_game_when_focus_lost) pause_game();
+}
+
+void Stage::init_from_record(const Record& r) {
+  description = r.get_string("desc");
+  id = r.get_string("id");
+  build_nr = r.get_int("buildNr", 0);
+  LevelStage ls;
+  ls.snails_to_save = r.get_int("snailsToSave");
+  ls.snails_to_release = r.get_int("snailsToRelease");
+  ls.target_time = TimeSpan{r.get_time_ticks("targetTime")};
+  ls.gold_medal_time = TimeSpan{r.get_time_ticks("goldMedalTime")};
+  ls.gold_medal_score = r.get_int("goldMedalScore");
+  ls.goal = (GoalType)r.get_int("goal");
+  ls.available_in_demo = r.get_bool("availableInDemo");
+  ls.theme_id = (ThemeType)r.get_int("theme");
+  ls.stage_id = r.get_string("id");
+  ls.stage_key = r.get_string("key");
+  ls.is_custom_stage = false;  // GetLevelStageFromDataFileRecord, then reset as in the original
+  level_stage = ls;
+  light_enabled = r.get_bool("lightEnabled", false);
+  light_color = r.get_color("lightColor", Color::black());
+  with_shadows = r.get_bool("withShadows", false);
+  startup_topics_string = r.get_string("startupTutorialTopics");
+  startup_center = Vector2((f32)r.get_int("startupCenterX", 0), (f32)r.get_int("startupCenterY", 0));
+  background_layers_offset = Vector2((f32)r.get_int("backLayersOffsetX", 0), (f32)r.get_int("backLayersOffsetY", 0));
+  // Tools ("Tools\\Tool") come with ToolObject.
+  delete board_;
+  board_ = new Board();
+  if (const Record* b = r.select_record("Board")) board_->init_from_record(*b);
+  with_liquids = false;
+  Array<const Record*> list;
+  r.select("Objects\\Object", list);
+  for (const Record* orec : list) {
+    Ref<StageObject> obj = stage_data().object_no_initialize(orec->get_string("id"));
+    if (!obj) continue;
+    obj->init_from_record(*orec);
+    obj->previous_position = obj->position();
+    obj->load_content();
+    obj->initialize();
+    obj->stage_initialize();
+    obj->update_bounding_box();
+    obj->update_crate_collision_bounding_box();
+    if (obj->as_liquid()) with_liquids = true;
+    add_object(obj, false);
+  }
+  board_->compute_paths();
+  for (u32 i = 0; i < objects.size(); ++i) objects[i]->after_board_initialize();
+  layers.clear();
+  r.select("Layers\\Layer", list);
+  for (const Record* lr : list) {
+    Ref<SnailsBackgroundLayer> l = stage_data().layer(lr->get_string("id"));
+    if (!l) continue;
+    l->init_from_record(*lr);
+    layers.push(l);
+  }
+  set_object_links();
+  gold_medal_criteria.init_from_record(r.select_record("goldMedalCriteria"));
+  silver_medal_criteria.init_from_record(r.select_record("silverMedalCriteria"));
+  bronze_medal_criteria.init_from_record(r.select_record("bronzeMedalCriteria"));
+  // Marking the tutorial signs' topics as read comes with TutorialSign.
+}
+
+}  // namespace snails

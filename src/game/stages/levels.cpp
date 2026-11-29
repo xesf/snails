@@ -4,6 +4,8 @@
 #include "core/log.h"
 #include "game_services.h"
 #include "resources/resource_manager.h"
+#include "stages/stage.h"
+#include "stages/stage_data.h"
 
 namespace snails {
 
@@ -166,6 +168,79 @@ bool Levels::is_locked_in_demo(ThemeType theme) const {
   for (i32 i : stages_by_theme_[t])
     if (stages_[(u32)i].available_in_demo) return false;
   return true;
+}
+
+Levels::~Levels() {
+  delete stage_;
+  delete stage_data_;
+}
+
+void Levels::reload_stage_data() {
+  delete stage_data_;
+  stage_data_ = new StageData();
+  const Record* r = services().resources->record("stages/stagedata", resource_manager_ids::STAGE_THEME_RESOURCES);
+  if (!r) {
+    BRAIN_LOG_ERROR("stages/stagedata not found");
+    return;
+  }
+  stage_data_->init_from_record(*r);
+  stage_data_->load_content(current_theme);
+}
+
+void Levels::load_content() {
+  reload_stage_data();
+  // The theme's StageSound (ambience and music) comes with StageSound.
+}
+
+void Levels::unload_current_stage() {
+  delete stage_;
+  stage_ = nullptr;
+}
+
+void Levels::unload_content() {
+  unload_current_stage();
+  ResourceManager& rm = *services().resources;
+  rm.unload(resource_manager_ids::STAGE_THEME_RESOURCES);
+  rm.unload(resource_manager_ids::TUTORIAL_RESOURCES);
+}
+
+Stage* Levels::load_stage(ThemeType theme, i32 stage_nr) {
+  const LevelStage* s = find_stage_info(theme, stage_nr);
+  return s ? load_stage(s->stage_id, true) : nullptr;
+}
+
+Stage* Levels::load_stage(StrView stage_id, bool for_gameplay) {
+  Stage::loading_context = for_gameplay ? Stage::StageLoadingContext::Gameplay : Stage::StageLoadingContext::StageEditor;
+  stage_idx_ = find_stage_index_by_id(stage_id);
+  if (stage_idx_ == -1) stage_idx_ = 0;
+  const LevelStage& ls = stages_[(u32)stage_idx_];
+  current_theme = ls.theme_id;
+  current_stage_nr = ls.stage_nr;
+  current_theme_settings = &theme_settings_[(i32)current_theme];
+  if (previous_theme_ != StrView(ls.theme())) {  // a new theme: drop the previous theme's resources
+    if (!previous_theme_.empty()) unload_content();
+    load_content();
+    previous_theme_ = ls.theme();
+  }
+  unload_current_stage();
+  String res = String::format("stages/%s/%s", ls.theme(), ls.stage_id.c_str());
+  const Record* r = services().resources->record(res, CACHE_TEMPORARY);
+  if (!r) {
+    BRAIN_LOG_ERROR("stage '%s' not found", res.c_str());
+    return nullptr;
+  }
+  stage_ = new Stage(ls);
+  stage_->init_from_record(*r);
+  stage_->initialize();
+  stage_->load_content();
+  stage_->level_stage = ls;
+  current_level_stage = &ls;
+  if (for_gameplay && stage_->key() != ls.stage_key) {
+    BRAIN_LOG_ERROR("Unable to load stage.");  // the key guards against copied stage files
+    unload_current_stage();
+    return nullptr;
+  }
+  return stage_;
 }
 
 }  // namespace snails

@@ -56,6 +56,10 @@ class Sprite {
   void draw(SpriteBatch& sb, const Rectangle& dest, i32 frame, Color color) const;
   // Draw(source, dest, opacity)
   void draw(SpriteBatch& sb, const Rectangle& source, const Rectangle& dest, Color color) const;
+  // Draw(position, rect, rotation(rad), effect, pivot, opacity): one frame rectangle around a pivot.
+  void draw_frame(SpriteBatch& sb, Vector2 position, const Rectangle& rect, f32 rotation_rad, u8 effects, Vector2 pivot, Color color) const {
+    sb.draw(texture, position, &rect, color, rotation_rad, pivot, Vector2(1, 1), effects);
+  }
   // DrawFast(position, frame, color): no origin, no rotation.
   void draw_fast(SpriteBatch& sb, Vector2 position, i32 frame, Color color) const;
 
