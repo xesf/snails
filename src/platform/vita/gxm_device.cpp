@@ -36,9 +36,13 @@ bool gpu_alloc(GpuBlock& b, u32 size, bool cdram, SceGxmMemoryAttribFlags attr =
   b.size = align(size, cdram ? 256 * 1024 : 4 * 1024);
   b.uid = sceKernelAllocMemBlock("snails", type, b.size, nullptr);
   if (b.uid < 0 && cdram) return gpu_alloc(b, size, false, attr);  // CDRAM full: fall back to LPDDR
-  if (b.uid < 0) return false;
+  if (b.uid < 0) {
+    BRAIN_LOG_ERROR("GXM: memblock of %u bytes (%s): 0x%08x", b.size, cdram ? "CDRAM" : "LPDDR", (unsigned)b.uid);
+    return false;
+  }
   sceKernelGetMemBlockBase(b.uid, &b.ptr);
-  if (sceGxmMapMemory(b.ptr, b.size, attr) < 0) {
+  if (int mrc = sceGxmMapMemory(b.ptr, b.size, attr); mrc < 0) {
+    BRAIN_LOG_ERROR("GXM: map of %u bytes: 0x%08x", b.size, (unsigned)mrc);
     sceKernelFreeMemBlock(b.uid);
     b = GpuBlock();
     return false;
@@ -337,12 +341,21 @@ struct GxmDevice::Impl {
     SceGxmRenderTargetParams rp = {};
     rp.width = DISPLAY_WIDTH;
     rp.height = DISPLAY_HEIGHT;
-    rp.scenesPerFrame = SCENES_PER_FRAME;
     rp.multisampleMode = SCE_GXM_MULTISAMPLE_NONE;
     rp.driverMemBlock = -1;
-    if (sceGxmCreateRenderTarget(&rp, &display_rt) < 0) return false;
+    // The render target's driver memory grows with the scenes per frame; take the most the device will give.
+    int rc = -1;
+    for (u32 scenes = SCENES_PER_FRAME; scenes >= 1 && rc < 0; scenes /= 2) {
+      rp.scenesPerFrame = (uint16_t)scenes;
+      rc = sceGxmCreateRenderTarget(&rp, &display_rt);
+      BRAIN_LOG_INFO("GXM: render target with %u scenes per frame: 0x%08x", scenes, (unsigned)rc);
+    }
+    if (rc < 0) return false;
     for (u32 i = 0; i < DISPLAY_BUFFERS; ++i) {
-      if (!gpu_alloc(display_mem[i], DISPLAY_STRIDE * DISPLAY_HEIGHT * 4, true)) return false;
+      if (!gpu_alloc(display_mem[i], DISPLAY_STRIDE * DISPLAY_HEIGHT * 4, true)) {
+        BRAIN_LOG_ERROR("GXM: display buffer %u: no memory", i);
+        return false;
+      }
       memset(display_mem[i].ptr, 0, display_mem[i].size);
       sceGxmColorSurfaceInit(&display_surface[i], SCE_GXM_COLOR_FORMAT_U8U8U8U8_ABGR, SCE_GXM_COLOR_SURFACE_LINEAR,
                              SCE_GXM_COLOR_SURFACE_SCALE_NONE, SCE_GXM_OUTPUT_REGISTER_SIZE_32BIT, DISPLAY_WIDTH,
@@ -350,7 +363,10 @@ struct GxmDevice::Impl {
       sceGxmSyncObjectCreate(&display_sync[i]);
     }
     u32 dw = align(DISPLAY_WIDTH, SCE_GXM_TILE_SIZEX), dh = align(DISPLAY_HEIGHT, SCE_GXM_TILE_SIZEY);
-    if (!gpu_alloc(display_stencil_mem, dw * dh * 4, false)) return false;
+    if (!gpu_alloc(display_stencil_mem, dw * dh * 4, false)) {
+      BRAIN_LOG_ERROR("GXM: no memory for the display stencil");
+      return false;
+    }
     sceGxmDepthStencilSurfaceInit(&display_depth_stencil, SCE_GXM_DEPTH_STENCIL_FORMAT_S8D24,
                                   SCE_GXM_DEPTH_STENCIL_SURFACE_LINEAR, dw, display_stencil_mem.ptr, nullptr);
     // Keep the stencil across scenes: the backbuffer's scene is resumed after every render-target pass.
