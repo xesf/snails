@@ -1,11 +1,11 @@
 #pragma once
 // Port of SnailsEngine/Stages/Levels.cs: LevelStage, ThemeSettings and the Levels catalogue (stages/levels).
-// Stage loading (LoadStage, LoadContent, StageData, StageSound) arrives with the Stage port; until then
-// ThemeSettings keeps the theme's Sound record.
+// Also stage loading (LoadStage, LoadContent) and each theme's StageSound.
 
 #include "consts.h"
 #include "core/game_time.h"
 #include "data/record.h"
+#include "stages/stage_sound.h"
 
 namespace snails {
 
@@ -28,7 +28,7 @@ struct LevelStage {
 
 struct ThemeSettings {
   ThemeType theme_type = ThemeType::ThemeA;
-  const Record* sound = nullptr;  // StageSound, ported with the stages
+  StageSound sounds;  // _sounds
   Color shadow_color;
 };
 
@@ -79,6 +79,7 @@ class Levels {
   // Stage loading (LoadStage, LoadContent, ReloadStageData, UnloadContent).
   StageData* stage_data() const { return stage_data_; }
   Stage* stage() const { return stage_; }
+  StageSound* stage_sound() const { return current_stage_sound_; }  // StageSound
   Stage* load_stage(ThemeType theme, i32 stage_nr);
   Stage* load_stage(StrView stage_id, bool for_gameplay = true);
   void unload_content();
@@ -91,6 +92,7 @@ class Levels {
   Array<i32> stages_by_theme_[NUM_THEMES];  // indices into stages_
   bool has_theme_[NUM_THEMES] = {};
   ThemeSettings theme_settings_[NUM_THEMES];
+  StageSound* current_stage_sound_ = nullptr;
   i32 stage_idx_ = 0;
   StageData* stage_data_ = nullptr;
   Stage* stage_ = nullptr;

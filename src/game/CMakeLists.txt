@@ -21,6 +21,6 @@ add_library(snails_game STATIC consts.cpp configuration/game_settings.cpp stages
   screens/awards_screen.cpp screens/how_to_play_screen.cpp tutorials/tutorial.cpp stage_objects/tutorial_sign.cpp
   stage_objects/explosion.cpp stage_objects/dynamite_box.cpp stage_objects/salt_trampoline_pickable.cpp
   stage_objects/stage_prop.cpp stage_objects/switches.cpp stage_objects/liquids.cpp
-  stage_objects/lasers.cpp stage_objects/lights.cpp stages/light_manager.cpp stages/gameplay_recorder.cpp)
+  stage_objects/lasers.cpp stage_objects/lights.cpp stages/light_manager.cpp stages/gameplay_recorder.cpp stages/stage_sound.cpp)
 target_include_directories(snails_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(snails_game PUBLIC brain)

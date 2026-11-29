@@ -136,6 +136,8 @@ void Stage::show_tutorial_topics(const Array<i32>& ids, bool) {
 }
 
 void Stage::start() {
+  if (Levels* lv = Levels::current())
+    if (StageSound* snd = lv->stage_sound()) snd->play_ambience();
   if (startup_camera_poi() != Vector2()) camera_.move_to(startup_camera_poi());
   else camera_.move_to_origin();
   if (settings().max_zoom_out != 1.0f) {
@@ -164,6 +166,8 @@ void Stage::query_gameplay_loading_recording() {
 }
 
 void Stage::startup_ended() {
+  if (Levels* lv = Levels::current())
+    if (StageSound* snd = lv->stage_sound()) snd->play_music();
   state = StageState::Playing;
   set_mission_state(MissionStateType::Running);
   hud_->on_stage_started();
@@ -257,6 +261,8 @@ void Stage::update(const BrainGameTime& t) {
   process_objects_to_remove();
   process_particles_to_remove();
   process_objects_to_add();
+  if (Levels* lv = Levels::current())
+    if (StageSound* snd = lv->stage_sound()) snd->update(t);
   if (PlayerProfile* p = profile()) p->player_stats.total_playing_time.ticks += t.elapsed_real().ticks;
 }
 

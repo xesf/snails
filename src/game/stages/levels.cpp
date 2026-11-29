@@ -69,7 +69,8 @@ void Levels::init_from_record(const Record& record) {
     stages_by_theme_[t].clear();
     has_theme_[t] = true;
     ThemeSettings& ts = theme_settings_[t];
-    ts.sound = lr->child("Sound");
+    ts.sounds = StageSound();
+    if (const Record* snd = lr->select_record("Sound")) ts.sounds.init_from_record(*snd);
     ts.shadow_color = lr->get_color("shadowColor");
     ts.theme_type = theme;
     Array<const Record*> stage_records;
@@ -189,7 +190,9 @@ void Levels::reload_stage_data() {
 
 void Levels::load_content() {
   reload_stage_data();
-  // The theme's StageSound (ambience and music) comes with StageSound.
+  current_stage_sound_ = &theme_settings_[(i32)current_theme].sounds;
+  current_stage_sound_->initialize();
+  current_stage_sound_->load_content();
 }
 
 void Levels::unload_current_stage() {
