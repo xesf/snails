@@ -305,10 +305,13 @@ int run_window(const ContentLibrary& lib, const char* stage_spec, const char* sc
     p.language = LanguageCode::en;
     dir_create_all(out_dir);
   }
+  BRAIN_LOG_INFO("game initialize");
   if (!game.initialize(p)) {
+    BRAIN_LOG_ERROR("game initialize failed");
     plat::audio_stop();
     return 1;
   }
+  BRAIN_LOG_INFO("game initialized");
   game.set_fullscreen = Delegate<void(bool)>::from(plat::set_fullscreen);
 
   FixedTicker ticker;
@@ -346,7 +349,9 @@ int run_window(const ContentLibrary& lib, const char* stage_spec, const char* sc
       }
     }
     dev.end_frame();
+    if (f == 0) BRAIN_LOG_INFO("first frame drawn");
   }
+  BRAIN_LOG_INFO("main loop ended (exiting=%d)", (int)game.exiting());
   plat::audio_stop();
   return 0;
 }
@@ -393,7 +398,9 @@ int main(int argc, char** argv) {
   if (!headless) {
     plat::Config cfg;
     cfg.title = "Snails";
+    BRAIN_LOG_INFO("platform init");
     if (!plat::init(cfg)) return 1;
+    BRAIN_LOG_INFO("platform ready");
   }
   ContentLibrary lib;
   if (!lib.load_all(plat::content_dir())) {
@@ -401,6 +408,7 @@ int main(int argc, char** argv) {
     if (!headless) plat::shutdown();
     return 1;
   }
+  BRAIN_LOG_INFO("content loaded from %s", plat::content_dir());
   if (replay_file) return run_replay(lib, replay_file, out_dir, shot_every, max_minutes, record_to);
   int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, stage_spec, screen_spec) : run_window(lib, stage_spec, screen_spec, frames, shot_every, out_dir);
   if (!headless) plat::shutdown();
