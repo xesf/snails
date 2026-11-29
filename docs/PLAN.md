@@ -36,6 +36,12 @@ Still to do in phase 2:
 
 **Phase 3 (BrainEngine port): the engine is ported, and the menus run.** `docs/PORTING.md` lists each subsystem. `BrainGame` runs on a 120 Hz `FixedTicker` and letterboxes into the back buffer. With the first SnailsEngine screens (phase 4 work), the game boots through the logo to the main menu, options (sound and language) and theme and stage selection, on Metal and headless on the software renderer (`make play`, `make shots`). Matching those screens against the original still needs the reference harness (mono).
 
+**Phase 4 (game port): every object type used by the 84 stages is ported**, with lighting, stage sound, the loading tip and the gameplay recorder. All stages load and play headless. `snails --replay` plays the original's recorded solutions (35 in `tests/replays/legacy`, 23 stages, all recorded on older stage builds); 6 reproduce their medal so far. Still to do: the per-medal replay goal (pass every stage at every medal, with new recordings where needed).
+
+**Phase 5 (Steam Deck / Linux): done except Steam services, which are dropped** (decision 2026-11-29: achievements stay local; no Steam SDK). The Linux layer (X11, GLX, evdev, ALSA, all loaded with `dlopen`) and the OpenGL 3.3 renderer build and pass in Docker (`tools/linux`); GL frames match the software renderer under Mesa. The view extends to the screen's aspect (1280 x 800 on the Deck), and the input mode follows the last device used. Not yet run on Deck hardware.
+
+**Phase 6 (PS Vita): builds, not yet run.** The GXM renderer, SceCtrl, touch and SceAudio layer compile with vitasdk, and `tools/linux/build_vita.sh` produces `snails.vpk`. The Vita uses the original's PSMobile settings; its presentation checks out in the software renderer (`--platform PSMobile --size 960x544`). Hardware is needed for the GXM details marked in `vita/gxm_device.cpp`, 60 fps and the memory budget.
+
 ## 1. What we are porting
 
 Sources surveyed: `../SnailsGame` (920 commits, 2012-2022, the FNA build), `../SnailSrc` (WP7/Win8, MonoGame fork, up to 2013), `../SnailsSteam` (Steam, 2015), `../SnailsiOS` (MonoGame iOS, 2014), `../SnailsXNA` (public GPL release, 2022), `../SnailsRes` (artist masters).
