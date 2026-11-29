@@ -1,12 +1,14 @@
 #pragma once
 // SnailsEngine/Player/Achievements.cs: AchievementsType, the ids of achievements.xdf events.
+// The Steam release's ids (docs/PLAN.md): 6 is SuccessfullyCompleteFirstLevel, which replaced
+// SafelyEscortAllSnailsInOneSpecificStage, so the ids match the Steam app's achievements.
 
 namespace snails {
 
 namespace achievements_type {
 enum : int {
   None, Unused1, Unused2, SafelyEscort100Snails, SafelyEscort300Snails,
-  SafelyEscort600Snails, SafelyEscortAllSnailsInOneSpecificStage, Unused7, Save5SnailsKing, Save10SnailsKing,
+  SafelyEscort600Snails, SuccessfullyCompleteFirstLevel, Unused7, Save5SnailsKing, Save10SnailsKing,
   Burn20Snails, Unused11, KillEverySnailInOneSpecificStage, Kill20SnailsWithASingleBox, Kill50SnailsWithDynamite,
   Kill50WithASingleDynamite, Unused16, Kill20SnailsInSpikes, Kill20SnailsWithLazer, EmpaleOneSnailWhileFalling,
   HibernateASnail, Unused21, Boost50Snails, Unused23, GetYourFirstBronzeMedal,
@@ -18,8 +20,10 @@ enum : int {
 };
 }
 
-// Achievements.Register(): connects each achievement to its check. Most checks read the current stage,
-// so they arrive with the gameplay port; until then nothing is registered.
+// Achievements.Register(): connects each achievement not yet earned to its check. A check that passes
+// marks the achievement earned in the profile, shows the in-game award (unless a platform service shows
+// its own) and reports it to the platform service.
 void register_achievements();
+constexpr int KILL_50_WITH_A_SINGLE_DYNAMITE_QUANTITY = 70, KILL_50_WITH_A_SINGLE_BOX_QUANTITY = 20;
 
 }  // namespace snails

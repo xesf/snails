@@ -66,10 +66,13 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | Consts, Enums, ScreenTypes, GameSettings, Formater | done |
 | Levels catalogue (LevelStage, ThemeSettings) and stage loading | done |
 | Player: PlayerProfile, PlayerStats, PlayerStageStats, PlayersProfileManager | done, with the `profile.sav` format and legacy `.bdf`/`.xdf` import |
-| Achievements (the game's checks) | `AchievementsType` only; `Register` waits for the gameplay port |
+| Achievements (the game's checks), with the Steam ids and `achievements.xdf` | done; the platform service (Steam) plugs in through `GamerServices` |
 | SnailsGame | boot, screen factory, cursors, footer messages |
 | Screens: Startup, BrainsLogo, MainMenu, Options (sound and language menus), ThemeSelection (HD), Quit | done |
-| Screens: AutoSave, Overscan (XBox only), Credits, Awards, HowToPlay, PlayerStats, Leaderboards, Login, MessageBox, Purchase, Rate, LD theme selection | to do |
+| Screens: Credits, Awards, HowToPlay, ThemeUnlocked | done |
+| Tutorial: topics, the tutorial code parser, TutorialSign, start-up topics | done; the in-stage topic balloon had no caller left in the original |
+| Screens: PlayerStats (a debug button), DebugOptions (F9), XBoxControllerHelp, LD theme selection | to do, optional |
+| Screens not used by this version: AutoSave and Overscan (Xbox), Purchase and Rate (app stores), Leaderboards, Login, MessageBox and RemoteAPICall (online services that no longer exist), Recipe and HintWarning (SnailsFree) | not ported |
 | Common controls used by those screens (caption, board, button, menus, sliders, intro picture, stage and theme controls, medals) | done |
 | Transitions: ScreenTransitions, LeafTransition, the pause grayout | done; the shader blur variant is not ported |
 | Stages: Board, paths, Stage, StageData, camera, layers, stats, HUD, cursor, tools menu, gameplay input | done; lights, stage sound, gameplay recorder, minimap to do |

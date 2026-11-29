@@ -3,6 +3,7 @@
 #include "stage_objects/basic_objects.h"
 #include "stage_objects/box.h"
 #include "stage_objects/snail.h"
+#include "stage_objects/tutorial_sign.h"
 
 namespace snails {
 namespace stage_object_factory {
@@ -21,6 +22,7 @@ Ref<StageObject> create(StageObjectType type) {
     case StageObjectType::StageExit: return make_ref<StageExit>();
     case StageObjectType::Box: return make_ref<Box>();
     case StageObjectType::Copper: return make_ref<Copper>();
+    case StageObjectType::TutorialSign: return make_ref<TutorialSign>();
     default: return make_ref<StageObject>(type);  // not ported yet
   }
 }

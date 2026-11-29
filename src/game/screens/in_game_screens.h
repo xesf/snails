@@ -1,6 +1,6 @@
 #pragma once
 // Port of SnailsEngine/Screens: StageCompletedScreen, MissionFailedScreen, InGameOptionsScreen and
-// ThemeUnlockedScreen, with UIGoldMedalInfoPanel and UIStars. HowToPlay comes with the tutorial.
+// ThemeUnlockedScreen, with UIGoldMedalInfoPanel and UIStars.
 
 #include "screens/controls/common.h"
 #include "screens/controls/intro_picture.h"
@@ -171,7 +171,7 @@ class InGameOptionsScreen : public SnailsScreen {
   void menu_on_quit_stage(UIControl*);
   void options_on_shown(UIControl*);
   void options_on_sound_settings(UIControl*);
-  void options_on_how_to_play(UIControl*) { enable_input(); }  // HowToPlay comes with the tutorial
+  void options_on_how_to_play(UIControl*);
   void options_on_back_to_main(UIControl*);
   void options_on_toggle_fullscreen(UIControl*);
   void set_toggle_screen_mode_menu_item_name();

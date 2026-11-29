@@ -6,6 +6,7 @@
 #include "player/achievements.h"
 #include "player/achievements_type.h"
 #include "resources/resource_manager.h"
+#include "screens/how_to_play_screen.h"
 #include "screens/main_menu_screen.h"
 #include "snails_game.h"
 #include "stages/stage.h"
@@ -521,7 +522,9 @@ void StageCompletedScreen::profile_stats_update() {
   if (PlayerStageStats* stage_stats = ps.get_stage_stats(st->level_stage.stage_id)) {
     stage_stats->times_played++;
     if (s.num_snails_safe() > stage_stats->num_snails_safe) stage_stats->num_snails_safe = s.num_snails_safe();
-    if (stage_stats->num_snails_safe == s.num_snails_to_save()) notify(achievements_type::SafelyEscortAllSnailsInOneSpecificStage);
+    // The Steam release: the first stage of Wild Nature, instead of escorting every snail of a stage.
+    if (st->level_stage.theme_id == ThemeType::ThemeA && st->level_stage.stage_nr == 1)
+      notify(achievements_type::SuccessfullyCompleteFirstLevel);
     if (s.num_gold_coins > stage_stats->num_gold_coins) stage_stats->num_gold_coins = s.num_gold_coins;
     if (s.num_silver_coins > stage_stats->num_silver_coins) stage_stats->num_silver_coins = s.num_silver_coins;
     if (s.num_bronze_coins > stage_stats->num_bronze_coins) stage_stats->num_bronze_coins = s.num_bronze_coins;
@@ -551,8 +554,7 @@ void StageCompletedScreen::profile_stats_update() {
       default: break;
     }
   }
-  if (ps.is_all_medals_get(MedalType::Bronze)) notify(achievements_type::GetAllBronzeMedals);
-  if (ps.is_all_medals_get(MedalType::Silver)) notify(achievements_type::GetAllSilverMedals);
+  // The bronze and silver medal checks were disabled in the Steam release (no such Steam achievements).
   if (ps.is_all_medals_get(MedalType::Gold)) notify(achievements_type::GetAllGoldMedals);
   save_profiles();
 }
@@ -862,6 +864,11 @@ void InGameOptionsScreen::options_on_sound_settings(UIControl*) {
   disable_input();
   state_ = ScreenState::SoundToggle;
   mnu_sound_settings_->show();
+}
+
+void InGameOptionsScreen::options_on_how_to_play(UIControl*) {
+  if (Tutorial* t = Tutorial::instance()) HowToPlayScreen::pop_up(t->topics());
+  enable_input();
 }
 
 void InGameOptionsScreen::options_on_back_to_main(UIControl*) {

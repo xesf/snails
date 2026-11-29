@@ -123,6 +123,7 @@ class Stage {
   void remove_object_links(StageObject* obj);
   void dispose_object(StageObject* obj);
   void send_explosion_notification(Explosion* e);
+  void show_tutorial_topics(const Array<i32>& ids, bool show_if_already_viewed);
   void toggle_time_warp();
   void pause_game();
   void resume_game();

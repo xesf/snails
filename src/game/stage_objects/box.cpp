@@ -33,8 +33,6 @@ void TileObject::init_from_record(const Record& r) {
   tile_id_ = r.get_string("tileId", tile_id_);
 }
 
-// Achievements.Kill50WithASingleBox_Quantity (20, despite the name).
-static constexpr i32 KILL_50_WITH_A_SINGLE_BOX_QUANTITY = 20;
 
 // --- Box ---------------------------------------------------------------------------------------------
 

@@ -1,6 +1,7 @@
 #include "screens/options_screen.h"
 
 #include "configuration/game_settings.h"
+#include "screens/how_to_play_screen.h"
 #include "screens/main_menu_screen.h"
 #include "snails_game.h"
 
@@ -233,8 +234,8 @@ void OptionsScreen::on_toggle_fullscreen(UIControl*) {
 
 void OptionsScreen::on_how_to_play(UIControl*) {
   disable_input();
-  // HowToPlayScreen.PopUp(SnailsGame.Tutorial.Topics) comes with the tutorial port.
-  enable_input();
+  if (Tutorial* t = Tutorial::instance()) HowToPlayScreen::pop_up(t->topics());
+  else enable_input();
 }
 
 void OptionsScreen::on_credits(UIControl*) {

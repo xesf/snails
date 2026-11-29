@@ -13,6 +13,9 @@
 #include "stages/gameplay_input.h"
 #include "stages/hud/stage_hud.h"
 #include "stages/stage_cursor.h"
+#include "screens/how_to_play_screen.h"
+#include "stage_objects/tutorial_sign.h"
+#include "tutorials/tutorial.h"
 #include "stages/stage_data.h"
 #include "stages/stage_object.h"
 
@@ -117,7 +120,17 @@ i32 Stage::total_snails_to_release() const {
   return n;
 }
 
-void Stage::on_open_transition_ended() {}  // shows the startup tutorial topics, with the tutorial
+void Stage::on_open_transition_ended() {
+  if (!startup_tutorial_topics.empty()) show_tutorial_topics(startup_tutorial_topics, true);
+}
+
+void Stage::show_tutorial_topics(const Array<i32>& ids, bool) {
+  Tutorial* tut = Tutorial::instance();
+  if (!tut) return;
+  Array<TutorialTopic*> topics;
+  tut->topics(ids, topics);
+  HowToPlayScreen::pop_up(topics, true);
+}
 
 void Stage::start() {
   if (startup_camera_poi() != Vector2()) camera_.move_to(startup_camera_poi());
@@ -684,7 +697,18 @@ void Stage::init_from_record(const Record& r) {
   gold_medal_criteria.init_from_record(r.select_record("goldMedalCriteria"));
   silver_medal_criteria.init_from_record(r.select_record("silverMedalCriteria"));
   bronze_medal_criteria.init_from_record(r.select_record("bronzeMedalCriteria"));
-  // Marking the tutorial signs' topics as read comes with TutorialSign.
+  // Unlock the tutorial topics of this stage's signs.
+  bool topics_marked = false;
+  if (PlayerProfile* p = profile())
+    for (const Ref<StageObject>& o : objects)
+      if (o->type() == StageObjectType::TutorialSign)
+        for (i32 topic : static_cast<TutorialSign*>(o.get())->tutorial_topics)
+          if (!p->is_tutorial_topic_read(topic)) {
+            p->mark_tutorial_topic_as_read(topic);
+            topics_marked = true;
+          }
+  if (topics_marked)
+    if (SnailsGame* g = SnailsGame::instance()) g->profiles().save();
 }
 
 }  // namespace snails

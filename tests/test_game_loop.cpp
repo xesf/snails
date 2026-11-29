@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <unistd.h>
 #include "audio/mixer.h"
 #include "brain_game.h"
 #include "content/library.h"
@@ -102,4 +104,72 @@ TEST(brain_game_boots_the_startup_screen) {
   s.current_language = saved.current_language;
   s.viewport = saved.viewport;
   s.render_transform = saved.render_transform;
+}
+
+#include "player/achievements.h"
+#include "player/achievements_type.h"
+#include "snails_game.h"
+
+TEST(achievements_are_earned_queued_and_saved) {
+  ContentLibrary lib;
+  if (!lib.load_all(SNAILS_CONTENT_DIR)) {
+    printf("  (skipped: no packs in %s)\n", SNAILS_CONTENT_DIR);
+    return;
+  }
+  char tmpl[] = "/tmp/snails_ach_XXXXXX";
+  const char* dir = mkdtemp(tmpl);
+  CHECK(dir != nullptr);
+  Services saved = services();
+  {
+    SoftDevice dev(1280, 720);
+    NullSource src;
+    Mixer mixer(48000);
+    Array<String> no_legacy;
+    snails::SnailsGame game(dir, no_legacy);
+    BrainGame::InitParams p;
+    p.device = &dev;
+    p.input = &src;
+    p.content = &lib;
+    p.mixer = &mixer;
+    p.backbuffer_width = 1280;
+    p.backbuffer_height = 720;
+    CHECK(game.initialize(p));
+    AchievementsManager* am = services().achievements;
+    CHECK(am != nullptr);
+    snails::PlayerProfile* prof = game.profiles().current_profile();
+    CHECK(prof != nullptr);
+    i32 first = snails::achievements_type::SuccessfullyCompleteFirstLevel;
+    CHECK(!prof->is_achievement_earned(first));
+    am->notify(first);
+    CHECK(prof->is_achievement_earned(first));
+    CHECK(am->has_achievements_in_queue());
+    // A counted one: progress below the quantity, earned at it.
+    i32 escort = snails::achievements_type::SafelyEscort100Snails;
+    prof->player_stats.set_total_snails_safe(50);
+    CHECK(am->verify(escort) == 50);
+    CHECK(!prof->is_achievement_earned(escort));
+    prof->player_stats.set_total_snails_safe(100);
+    CHECK(prof->is_achievement_earned(escort));
+    // The award balloon is drawn over the screens.
+    game.navigator().navigate_to_startup();
+    FixedTicker ticker;
+    for (int frame = 0; frame < 30; ++frame) {
+      u32 n = ticker.advance(1.0 / 60);
+      for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
+      dev.set_render_target(BACKBUFFER);
+      game.draw();
+    }
+    const u8* px = dev.backbuffer_pixels();
+    const u8* at = px + (14 * 1280 + 360) * 4;  // the balloon's grey background, right of the text
+    CHECK(at[0] == 60 && at[1] == 60 && at[2] == 60);
+    InputBase::destroy_devices();
+  }
+  Services& s = services();
+  s.cursor = saved.cursor;
+  s.device = saved.device;
+  s.brain_settings = saved.brain_settings;
+  s.current_language = saved.current_language;
+  s.viewport = saved.viewport;
+  s.render_transform = saved.render_transform;
+  s.achievements = saved.achievements;
 }

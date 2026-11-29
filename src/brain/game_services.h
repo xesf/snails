@@ -36,6 +36,7 @@ struct Services {
   f64 real_time_ms = 0;              // wall clock (the original's DateTime.Now), advanced by the engine
   u32 rect_texture = 0;              // BrainGame.RectTexture: 1x1 white, for filled rectangles
   class AchievementsManager* achievements = nullptr;  // BrainGame.AchievementsManager
+  class GamerServices* gamer_services = nullptr;       // BrainGame.GamerServices (optional)
   const class BrainSettings* brain_settings = nullptr;  // BrainGame.Settings
   class Cursor* cursor = nullptr;                       // BrainGame.GameCursor
   class ScreenNavigator* navigator = nullptr;           // BrainGame.ScreenNavigator
