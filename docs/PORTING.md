@@ -64,15 +64,19 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | SnailsEngine | State |
 |---|---|
 | Consts, Enums, ScreenTypes, GameSettings, Formater | done |
-| Levels catalogue (LevelStage, ThemeSettings) | done; stage loading comes with Stage |
+| Levels catalogue (LevelStage, ThemeSettings) and stage loading | done |
 | Player: PlayerProfile, PlayerStats, PlayerStageStats, PlayersProfileManager | done, with the `profile.sav` format and legacy `.bdf`/`.xdf` import |
 | Achievements (the game's checks) | `AchievementsType` only; `Register` waits for the gameplay port |
 | SnailsGame | boot, screen factory, cursors, footer messages |
 | Screens: Startup, BrainsLogo, MainMenu, Options (sound and language menus), ThemeSelection (HD), Quit | done |
 | Screens: AutoSave, Overscan (XBox only), Credits, Awards, HowToPlay, PlayerStats, Leaderboards, Login, MessageBox, Purchase, Rate, LD theme selection | to do |
 | Common controls used by those screens (caption, board, button, menus, sliders, intro picture, stage and theme controls, medals) | done |
-| Transitions: ScreenTransitions, LeafTransition | done; SnailsBlur/GrayoutTransition come with the in-game screens |
-| Stages, StageObjects, Tutorials, in-game screens | next |
+| Transitions: ScreenTransitions, LeafTransition, the pause grayout | done; the shader blur variant is not ported |
+| Stages: Board, paths, Stage, StageData, camera, layers, stats, HUD, cursor, tools menu, gameplay input | done; lights, stage sound, gameplay recorder, minimap to do |
+| StageObjects: MovingObject, Snail, SnailKing, EvilSnail, entrance, exit, counter, prop, slime, apple, vitamin, box, copper | done |
+| StageObjects: the other ~35 types (liquids, explosions, switches, lasers, teleports, trampolines, salt, pickables...) | to do; created as plain sprites meanwhile |
+| Tools: ToolObject, ToolCrate (box, copper) | done; the other tools come with their objects |
+| In-game screens: StageStart, Gameplay, InGameOptions, StageCompleted, MissionFailed | done; StageStart's briefing board and loading tip, ThemeUnlocked and the tutorial to do |
 
 ## Patterns for C# features
 
