@@ -75,10 +75,15 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | Screens not used by this version: AutoSave and Overscan (Xbox), Purchase and Rate (app stores), Leaderboards, Login, MessageBox and RemoteAPICall (online services that no longer exist), Recipe and HintWarning (SnailsFree) | not ported |
 | Common controls used by those screens (caption, board, button, menus, sliders, intro picture, stage and theme controls, medals) | done |
 | Transitions: ScreenTransitions, LeafTransition, the pause grayout | done; the shader blur variant is not ported |
-| Stages: Board, paths, Stage, StageData, camera, layers, stats, HUD, cursor, tools menu, gameplay input | done; lights, stage sound, gameplay recorder, minimap to do |
+| Stages: Board, paths, Stage, StageData, camera, layers, stats, HUD, cursor, tools menu, gameplay input, LightManager | done; stage sound, gameplay recorder, minimap to do. SpotlightLightSource is not ported (LightSource.Create never builds one) |
 | StageObjects: MovingObject, Snail, SnailKing, EvilSnail, entrance, exit, counter, prop, slime, apple, vitamin, box, copper | done |
-| StageObjects: the other ~35 types (liquids, explosions, switches, lasers, teleports, trampolines, salt, pickables...) | to do; created as plain sprites meanwhile |
-| Tools: ToolObject, ToolCrate (box, copper) | done; the other tools come with their objects |
+| StageObjects: explosions, dynamite, dynamite boxes (triggered, counted, directional), salt, trampoline, pickables, stage props | done |
+| StageObjects: switches (trigger, sacrifice, laser), fire, spikes, pop-up and fade boxes, information sign, C4 | done |
+| StageObjects: liquids (water, acid, lava), pipes, pumps, taps, bubbles, floating shells | done |
+| StageObjects: laser cannons (fixed, controllable), beams, mirrors, rotation controller | done |
+| StageObjects: lamps, street lamps, candle holders (Lamp, FlameLight) | done |
+| StageObjects: teleports and Crystal | not ported: no stage uses them |
+| Tools: ToolObject, ToolCrate, salt, dynamite, trampoline, vitamin, apple | done |
 | In-game screens: StageStart, Gameplay, InGameOptions, StageCompleted, MissionFailed | done; StageStart's briefing board and loading tip, ThemeUnlocked and the tutorial to do |
 
 ## Patterns for C# features

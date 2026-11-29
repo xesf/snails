@@ -215,6 +215,7 @@ void Stage::update(const BrainGameTime& t) {
     camera_.update(t);
     board_->update(t);
     for (const Ref<SnailsBackgroundLayer>& l : layers) l->update(&t, false);
+    light_manager.update(t);
     return;
   }
   update_mission_state(t);
@@ -232,6 +233,7 @@ void Stage::update(const BrainGameTime& t) {
   for (ParticlesEffect* p : particles)
     if (!p->ended) p->update(t);
   camera_.update(t);
+  light_manager.update(t);
   process_objects_to_remove();
   process_particles_to_remove();
   process_objects_to_add();
@@ -281,7 +283,7 @@ void Stage::draw() {
   draw_objects(false, false);
   sprite_batch().end();
   draw_layers(LayerType::Foreground);
-  // LightManager.Draw comes with the lights.
+  light_manager.draw(camera_.transform * services().render_transform);
   SpriteBatchState st;  // Begin(Immediate, AlphaBlend, CurrentSampler, null, null, BrainGame.RenderEffect)
   st.sort = SpriteSortMode::Immediate;
   st.blend = BlendMode::AlphaBlend;
@@ -647,8 +649,9 @@ void Stage::init_from_record(const Record& r) {
   ls.stage_key = r.get_string("key");
   ls.is_custom_stage = false;  // GetLevelStageFromDataFileRecord, then reset as in the original
   level_stage = ls;
-  light_enabled = r.get_bool("lightEnabled", false);
-  light_color = r.get_color("lightColor", Color::black());
+  light_manager.reset();
+  light_manager.light_enabled = r.get_bool("lightEnabled", false);
+  light_manager.light_color = r.get_color("lightColor", Color::black());
   with_shadows = r.get_bool("withShadows", false);
   startup_topics_string = r.get_string("startupTutorialTopics");
   startup_center = Vector2((f32)r.get_int("startupCenterX", 0), (f32)r.get_int("startupCenterY", 0));

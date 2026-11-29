@@ -19,6 +19,16 @@ const StageProp::Item* StageProp::item(StrView id) {
   return nullptr;
 }
 
+Ref<StageProp> StageProp::create(StrView pid) {
+  Ref<StageProp> p = make_ref<StageProp>();
+  p->id = ID;
+  p->prop_id = pid;
+  p->properties_ = item(pid);
+  if (p->properties_) p->draw_in_foreground = p->properties_->foreground;
+  p->load_content();
+  return p;
+}
+
 void StageProp::copy(const StageObject& other) {
   StageObject::copy(other);
   prop_id = static_cast<const StageProp&>(other).prop_id;

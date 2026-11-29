@@ -108,6 +108,28 @@ TEST(gfx_alpha_blend_matches_xna) {
   CHECK(p[0] == 128 && p[1] == 0 && p[2] == 127 && p[3] == 255);
 }
 
+TEST(gfx_light_mask_opens_holes) {
+  // LightManager's BlendState: ReverseSubtract, (DestinationAlpha, One): dst - src * dst.a.
+  SoftDevice dev(4, 4);
+  const u8 mask[4] = {255, 255, 255, 255};
+  TextureId t = dev.create_texture(1, 1, mask);
+  dev.clear(Color(0, 0, 0, 200), true, false, 0);
+  SpriteBatch sb(dev);
+  SpriteBatchState st = ortho(4, 4);
+  st.blend = BlendMode::LightMask;
+  sb.begin(st);
+  sb.draw(t, Rectangle(0, 0, 2, 4), nullptr, Color(128, 128, 128, 128));
+  sb.end();
+  Array<u8> out;
+  u32 w, h;
+  dev.read_pixels(out, w, h);
+  // Left: alpha 200 - 128 * 200/255 = 100 (rounded); colour stays 0. Right: untouched.
+  const u8* l = px(out, w, 0, 1);
+  const u8* r = px(out, w, 3, 1);
+  CHECK(l[0] == 0 && l[3] >= 99 && l[3] <= 101);
+  CHECK(r[0] == 0 && r[3] == 200);
+}
+
 TEST(gfx_tint_multiplies_texels) {
   SoftDevice dev(2, 2);
   const u8 white[4] = {255, 255, 255, 255};

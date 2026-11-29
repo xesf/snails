@@ -119,7 +119,7 @@ struct MetalDevice::Impl {
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
   id<MTLLibrary> library = nil;
-  id<MTLRenderPipelineState> pipelines[4 * 8 * 4] = {};  // see pipeline_index
+  id<MTLRenderPipelineState> pipelines[5 * 8 * 4] = {};  // see pipeline_index
   id<MTLRenderPipelineState> blit_pipeline = nil;
   id<MTLDepthStencilState> ds_disabled = nil, ds_write = nil, ds_equal = nil;
   id<MTLSamplerState> samplers[4] = {};  // filter * 2 + address
@@ -183,6 +183,11 @@ struct MetalDevice::Impl {
         case BlendMode::NonPremultiplied:
           ca.sourceRGBBlendFactor = ca.sourceAlphaBlendFactor = MTLBlendFactorSourceAlpha;
           ca.destinationRGBBlendFactor = ca.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+          break;
+        case BlendMode::LightMask:
+          ca.rgbBlendOperation = ca.alphaBlendOperation = MTLBlendOperationReverseSubtract;
+          ca.sourceRGBBlendFactor = ca.sourceAlphaBlendFactor = MTLBlendFactorDestinationAlpha;
+          ca.destinationRGBBlendFactor = ca.destinationAlphaBlendFactor = MTLBlendFactorOne;
           break;
         default: break;
       }

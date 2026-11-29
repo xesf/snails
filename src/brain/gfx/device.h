@@ -7,6 +7,8 @@
 //   game's projection. The viewport maps them to target pixels like Direct3D: pixel centres at +0.5.
 // - Colours are RGBA8. Textures hold premultiplied alpha; vertex colours tint by multiplication.
 // - Blend modes follow XNA: AlphaBlend = (One, InverseSourceAlpha), Opaque = no blending.
+//   LightMask is the LightManager's custom BlendState: ReverseSubtract, source factor DestinationAlpha,
+//   destination factor One (dst - src * dst.a), for colour and alpha; it opens holes in the light map.
 
 #include "core/array.h"
 #include "core/math.h"
@@ -16,7 +18,7 @@ namespace brain {
 typedef u32 TextureId;  // 0 = none; for render targets also the target id
 constexpr TextureId BACKBUFFER = 0;
 
-enum class BlendMode : u8 { AlphaBlend, Opaque, Additive, NonPremultiplied };
+enum class BlendMode : u8 { AlphaBlend, Opaque, Additive, NonPremultiplied, LightMask };
 enum class Filter : u8 { Linear, Point };
 enum class Address : u8 { Clamp, Wrap };
 // Stencil: Disabled; Write = always pass and replace with ref; Equal = draw only where stencil == ref.

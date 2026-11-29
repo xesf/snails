@@ -247,6 +247,9 @@ void SoftDevice::triangle(const DrawState& st, const Surface* tex, const Vertex&
                    src.a * src.a + dc.a * k};
           break;
         }
+        case BlendMode::LightMask:
+          o = Vec4{dc.r - src.r * dc.a, dc.g - src.g * dc.a, dc.b - src.b * dc.a, dc.a - src.a * dc.a};
+          break;
       }
       d[0] = to_u8(o.r);
       d[1] = to_u8(o.g);

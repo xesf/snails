@@ -49,7 +49,10 @@ void DynamiteBox::stage_initialize() {
 }
 
 void DynamiteBox::on_last_frame() {
-  if (status_ == Status::BoxDrop) box_deployed(true, true, true);  // SwitchObjects comes with Switch
+  if (status_ == Status::BoxDrop) {
+    box_deployed(true, true, true);
+    switch_objects();
+  }
 }
 
 void DynamiteBox::box_deployed(bool add_tile, bool add_paths, bool check_collisions) {

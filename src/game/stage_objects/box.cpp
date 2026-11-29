@@ -41,7 +41,8 @@ Box* Box::create_and_deploy(BoxType type, Vector2 position) {
   switch (type) {
     case BoxType::WoodBox: id = Box::ID; break;
     case BoxType::MetalBox: id = Copper::ID; break;
-    default: return nullptr;  // DynamiteBox and DynamiteBoxTriggered come with their ports
+    case BoxType::DynamiteBoxTriggered: id = "DYNAMITE_BOX_TRIGGERED"; break;
+    case BoxType::DynamiteBox: id = "DYNAMITE_BOX"; break;
   }
   Stage* st = Stage::current();
   Ref<StageObject> obj = st->stage_data().object(id);
@@ -76,6 +77,7 @@ void Box::load_content() {
 void Box::initialize() {
   TileObject::initialize();
   deploy_status_ = BoxDeployStatus::Deploying;
+  objects_to_switch_.clear();
 }
 
 void Box::add_tile_with_paths() {
@@ -126,7 +128,13 @@ void Box::on_last_frame() {
     }
     Stage::current()->remove_object(this);
     deploy_status_ = BoxDeployStatus::Deployed;
+    switch_objects();
   }
+}
+
+void Box::switch_objects() {
+  for (StageObject* o : objects_to_switch_)
+    if (Switchable* s = o->as_switchable()) s->switch_on();
 }
 
 void Box::set_sprite_when_idle() {
@@ -149,6 +157,7 @@ void Copper::on_last_frame() {
     quadtree->do_collisions(this, Stage::QUADTREE_STAGEOBJ_LIST_IDX);
   }
   Stage::current()->remove_object(this);
+  switch_objects();
 }
 
 }  // namespace snails

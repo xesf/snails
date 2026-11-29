@@ -41,6 +41,15 @@ class MovingObject;
 class Snail;
 class TileObject;
 
+// ISwitchable: objects a switch turns on and off.
+class Switchable {
+ public:
+  virtual ~Switchable() = default;
+  virtual void switch_on() = 0;
+  virtual void switch_off() = 0;
+  virtual bool is_on() const = 0;
+};
+
 class StageObject : public RefCounted, public Object2D, public QuadtreeContainable {
  public:
   static constexpr i32 TRANSF_EFFECT_GRAVITY = 2, TRANSF_EFFECT_HOOVER = 1, TRANSF_EFFECT_LIQUID_GRAVITY = 3,
@@ -76,6 +85,7 @@ class StageObject : public RefCounted, public Object2D, public QuadtreeContainab
   virtual MovingObject* as_moving_object() { return nullptr; }
   virtual Liquid* as_liquid() { return nullptr; }
   virtual TileObject* as_tile_object() { return nullptr; }
+  virtual Switchable* as_switchable() { return nullptr; }
   virtual bool is_water() const { return false; }
   bool is_snail() const { return type_ == StageObjectType::Snail || type_ == StageObjectType::SnailKing || type_ == StageObjectType::EvilSnail; }
 

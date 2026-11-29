@@ -27,6 +27,7 @@ class StageProp : public StageObject {
   void show() override;
   void init_from_record(const Record& r) override;
   static const Item* item(StrView id);
+  static Ref<StageProp> create(StrView prop_id);  // Create(id): a prop by id, loaded, not initialized
 
  private:
   void setup_show_timer();

@@ -26,9 +26,10 @@ class Box : public TileObject {
 
   Box() : Box(StageObjectType::Box) {}
   explicit Box(StageObjectType type) : TileObject(type) {}
-  static Box* create_and_deploy(BoxType type, Vector2 position);  // null for box types not ported yet
+  static Box* create_and_deploy(BoxType type, Vector2 position);
   virtual Box* as_box() { return this; }
   void box_deployed();  // BoxDeployed(): the drop sound
+  void add_switchable_object(StageObject* obj) { objects_to_switch_.push(obj); }  // ISwitchable; the stage keeps it alive
   void copy(const StageObject& other) override;
   void load_content() override;
   void initialize() override;
@@ -41,12 +42,13 @@ class Box : public TileObject {
   virtual void box_deployed(bool add_tile, bool add_paths, bool check_collisions);
   void add_tile_with_paths();
   void set_sprite_when_idle();
-  // SwitchObjects: the ISwitchable objects to switch on come with Switch.
+  void switch_objects();
   BoxDeployStatus deploy_status_ = BoxDeployStatus::Deploying;
   TileCell* tile_cell_ = nullptr;
 
  private:
   bool autodeploy_on_last_frame_ = true;
+  Array<StageObject*> objects_to_switch_;
   const Sprite* idle_sprite_ = nullptr;
   String idle_sprite_resource_;
   i32 count_snails_dead_by_box_ = 0;

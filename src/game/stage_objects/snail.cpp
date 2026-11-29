@@ -9,6 +9,7 @@
 #include "snails_game.h"
 #include "stage_objects/basic_objects.h"
 #include "stage_objects/explosion.h"
+#include "stage_objects/liquids.h"
 #include "stages/stage.h"
 #include "stages/stage_data.h"
 
@@ -822,8 +823,20 @@ void EvilSnail::on_collide(QuadtreeContainable& obj, i32) {
 
 namespace snails {
 
-// AddFloatingShell: the SnailShell that floats to the liquid surface comes with the liquids port.
-// Until then the snail is only disposed.
-void Snail::add_floating_shell() { dispose_from_stage(); }
+void Snail::add_floating_shell() {
+  Ref<StageObject> obj = Stage::current()->stage_data().object(SnailShell::ID);
+  if (obj && obj->type() == StageObjectType::SnailShell) {
+    SnailShell* shell = static_cast<SnailShell*>(obj.get());
+    shell->set_position(position());
+    shell->set_rotation(rotation());
+    shell->direction = direction;
+    shell->set_direction(shell->direction);
+    shell->float_death(in_liquid_ref_, FLOAT_SPEED, !is_hidding() && !is_turning());
+    shell->update_bounding_box();
+    if (is_attached_to_path()) shell->adjust_object_to_path(*path_node_->value, 0, 0, 0, 0);  // out of the wall if needed
+    Stage::current()->add_object_in_runtime(obj);
+  }
+  dispose_from_stage();
+}
 
 }  // namespace snails
