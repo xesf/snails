@@ -49,6 +49,12 @@ class BrainGame {
     const ContentLibrary* content = nullptr;
     Mixer* mixer = nullptr;
     i32 screen_width = 1280, screen_height = 720;  // PresentationNativeScreenWidth/Height
+    // Extend the view (docs/PLAN.md section 4): the canvas keeps the native size and grows in width
+    // or height to the back buffer's aspect at startup (1280 x 800 on 16:10), so the stage shows more
+    // and the UI, laid out in screen units, spreads to the edges. Later resizes letterbox that canvas.
+    // Off: the original's letterboxing of the native size.
+    bool extend_view = false;
+    f32 min_aspect = 4.0f / 3.0f, max_aspect = 21.0f / 9.0f;  // beyond these, letterbox the rest
     u32 backbuffer_width = 1280, backbuffer_height = 720;
     i32 rand_seed = 0;  // DateTime.Now.Millisecond in the original; fixed for replays and tests
     LanguageCode language = LanguageCode::en;  // LanguageManager.GetDefaultSystemLanguage()

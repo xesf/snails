@@ -8,6 +8,8 @@
 //                                  coordinates, for scripted checks; --move F,X,Y only moves it.
 //                                  --stage THEME:N starts that stage (also without --headless).
 //                                  --screen NAME[@GROUP] opens that screen (group MainMenu by default).
+//   --size WxH (headless back buffer, default 1280x720) and --letterbox (keep the original's
+//   letterboxed 1280 x 720 instead of extending the view) apply to every mode.
 //   snails --frames N [--shot-every K] [--out DIR] [--stage THEME:N]
 //                                  the window on the platform's GPU renderer, but stepped like
 //                                  --headless (fixed 1/60 s frames, seed 1) and closed after N frames,
@@ -127,9 +129,12 @@ void start_screen(const char* spec) {
   services().navigator->navigate_to(group, name);
 }
 
+u32 g_headless_w = 1280, g_headless_h = 720;  // --size
+bool g_extend_view = true;                     // --letterbox turns it off
+
 int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const char* out_dir, const Array<Click>& clicks,
                  const char* stage_spec, const char* screen_spec) {
-  const u32 W = 1280, H = 720;
+  const u32 W = g_headless_w, H = g_headless_h;
   SoftDevice dev(W, H);
   ScriptedSource src;
   Mixer mixer(48000);
@@ -144,6 +149,7 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
   p.mixer = &mixer;
   p.backbuffer_width = W;
   p.backbuffer_height = H;
+  p.extend_view = g_extend_view;
   p.rand_seed = 1;
   p.language = LanguageCode::en;
   if (!game.initialize(p)) return 1;
@@ -283,6 +289,7 @@ int run_window(const ContentLibrary& lib, const char* stage_spec, const char* sc
   p.content = &lib;
   p.mixer = &mixer;
   plat::drawable_size(p.backbuffer_width, p.backbuffer_height);
+  p.extend_view = g_extend_view;
   p.rand_seed = (i32)((u64)(plat::time_seconds() * 1000) % 1000);  // DateTime.Now.Millisecond
   p.language = system_language();
   if (scripted) {
@@ -358,6 +365,8 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--replay") && i + 1 < argc) replay_file = argv[++i];
     else if (!strcmp(argv[i], "--record") && i + 1 < argc) record_to = argv[++i];
     else if (!strcmp(argv[i], "--max-minutes") && i + 1 < argc) max_minutes = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%ux%u", &g_headless_w, &g_headless_h);
+    else if (!strcmp(argv[i], "--letterbox")) g_extend_view = false;
     else if (!strcmp(argv[i], "--click") && i + 1 < argc) {
       Click c;
       if (sscanf(argv[++i], "%d,%f,%f", &c.frame, &c.x, &c.y) == 3) clicks.push(c);

@@ -69,6 +69,13 @@ bool BrainGame::initialize(const InitParams& p) {
   s.device = device_;
   s.screen_width = p.screen_width;
   s.screen_height = p.screen_height;
+  if (p.extend_view && p.backbuffer_width && p.backbuffer_height) {
+    f32 native = (f32)p.screen_width / (f32)p.screen_height;
+    f32 ar = (f32)p.backbuffer_width / (f32)p.backbuffer_height;
+    ar = ar < p.min_aspect ? p.min_aspect : ar > p.max_aspect ? p.max_aspect : ar;
+    if (ar > native) s.screen_width = (i32)(p.screen_height * ar + 0.5f);
+    else if (ar < native) s.screen_height = (i32)(p.screen_width / ar + 0.5f);
+  }
   backbuffer_w_ = p.backbuffer_width;
   backbuffer_h_ = p.backbuffer_height;
 

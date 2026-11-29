@@ -509,7 +509,20 @@ void ToolsMenu::update(const BrainGameTime& t) {
 
 void ToolsMenu::draw() {
   SpriteBatch& sb = Stage::current()->sprite_batch();
-  if (sprite_) sprite_->draw(sb, position_);
+  if (sprite_) {
+    sprite_->draw(sb, position_);
+    // Extended view (a canvas taller than 720): continue the panel down with its lowest strip,
+    // repeated rather than stretched, so the paper keeps its grain.
+    const Rectangle& fr = sprite_->frames[0].rect;
+    i32 bottom = (i32)position_.y + fr.height, gap = services().screen_height - bottom;
+    for (i32 y = bottom; gap > 0;) {
+      i32 h = gap < fr.height / 2 ? gap : fr.height / 2;
+      Rectangle src(fr.x, fr.y + fr.height - h, fr.width, h);
+      sprite_->draw(sb, src, Rectangle((i32)position_.x, y, fr.width, h), Color::white());
+      y += h;
+      gap -= h;
+    }
+  }
   for (ToolObject* t : tools_) t->draw();
 }
 
