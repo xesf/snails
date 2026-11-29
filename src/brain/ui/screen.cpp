@@ -13,7 +13,8 @@ static InputBase::Config input_config() {
   if (const BrainSettings* s = services().brain_settings) {
     c.use_mouse = s->use_mouse;
     c.use_keyboard = s->use_keyboard;
-    c.use_gamepad = s->use_gamepad;
+    c.use_gamepad = s->use_gamepad || s->live_input_switching;
+    c.use_mouse = s->use_mouse || s->live_input_switching;
     c.use_touch = s->use_touch;
   }
   return c;
@@ -294,7 +295,7 @@ void UIScreen::check_control_snap() {
   else if (in.has(InputBase::CursorDown) && (cursor_snap_directions & snap::Down)) dir = Vector2(0, -1);
   else if (in.has(InputBase::CursorLeft) && (cursor_snap_directions & snap::Left)) dir = Vector2(-1, 0);
   else if (in.has(InputBase::CursorUp) && (cursor_snap_directions & snap::Up)) dir = Vector2(0, 1);
-  else if (in.motion_position != Vector2() && !InputBase::with_mouse()) {
+  else if (in.motion_position != Vector2() && !services().settings.use_mouse) {  // the stick, in gamepad mode
     dir = in.motion_position;
     if (dir.x > dir.y && dir.x > 0 && !(cursor_snap_directions & snap::Right)) dir = Vector2();
     if (dir.x > dir.y && dir.x < 0 && !(cursor_snap_directions & snap::Left)) dir = Vector2();
@@ -785,6 +786,13 @@ void ScreenNavigator::gameplay_mode_changed() {
 void ScreenNavigator::game_window_activated() {
   for (Screen* s : active_screens_)
     if (s->active_) s->game_got_focus();
+}
+
+void ScreenNavigator::input_mode_changed() {
+  const BrainSettings* st = services().brain_settings;
+  if (!st) return;
+  for (Ref<Screen>& s : screens_)
+    if (UIScreen* ui = s->as_ui_screen()) ui->cursor_mode = st->menu_cursor_mode;
 }
 
 void ScreenNavigator::game_window_deactivated() {

@@ -104,6 +104,12 @@ class MouseInput {
   bool down(MouseButton b) const { return was(current_, b); }
   bool pressed(MouseButton b) const { return was(current_, b) && !was(previous_, b); }
   bool released(MouseButton b) const { return was(previous_, b) && !was(current_, b); }
+  // The player used the mouse this sample: it moved more than 2 pixels or a button went down.
+  bool activity() const {
+    f32 dx = current_.x - previous_.x, dy = current_.y - previous_.y;
+    return dx * dx + dy * dy > 4.0f || pressed(MOUSE_LEFT) || pressed(MOUSE_RIGHT) || pressed(MOUSE_MIDDLE) ||
+           current_.wheel != previous_.wheel;
+  }
   void set_position(i32 x, i32 y) { src_.set_mouse_position(x, y); }
 
  private:
@@ -126,6 +132,11 @@ class KeyboardInput {
   bool key_down(u8 k) const { return current_.is_down(k); }
   bool key_pressed(u8 k) const { return !previous_.is_down(k) && current_.is_down(k); }
   bool key_released(u8 k) const { return previous_.is_down(k) && !current_.is_down(k); }
+  bool any_key_pressed() const {  // a key went down this sample
+    for (u32 i = 0; i < 32; ++i)
+      if (current_.down[i] & (u8)~previous_.down[i]) return true;
+    return false;
+  }
   u32 pressed_keys(u8* out, u32 max) const;  // GetPressedKeys (keys currently down), ascending
 
  private:
@@ -158,6 +169,14 @@ class GamePadInput {
   bool released(u32 b) const { return current_.connected && !current_.is_down(b) && previous_.is_down(b); }
   Vector2 left_thumb() const { return current_.connected ? current_.left_stick : Vector2(); }
   Vector2 right_thumb() const { return current_.connected ? current_.right_stick : Vector2(); }
+  // The player used the pad this sample: a button went down, or a stick or trigger is pushed well past
+  // its dead zone.
+  bool activity() const {
+    if (!current_.connected) return false;
+    if (current_.buttons & ~previous_.buttons) return true;
+    return current_.left_stick.length() > 0.5f || current_.right_stick.length() > 0.5f ||
+           current_.left_trigger > 0.5f || current_.right_trigger > 0.5f;
+  }
   bool stop_vibration() { return set_vibration(0, 0); }
   bool set_vibration(f32 left, f32 right);
   i32 check_action_start_pressed();  // first pad 0..3 holding Start, or -1

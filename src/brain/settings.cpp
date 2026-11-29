@@ -87,6 +87,8 @@ void BrainSettings::initialize() {
   with_rumble = get_bool(E, "WithRumbble", true);
   String cursor = get_string(E, "MenuCursorMode", StrView(), true);
   menu_cursor_mode = cursor.view().equals_nocase("SnapToControl") ? CursorMode::SnapToControl : CursorMode::Free;
+  live_input_switching = get_bool(E, "LiveInputSwitching", false);
+  if (live_input_switching) set_gamepad_mode(false);  // start with the keyboard and mouse
   use_vsync = get_bool(E, "UseVSync", false, true);
   use_async_loading = get_bool(E, "UseAsyncLoading", false, true);
   navigator_content_folder = get_string(E, "NavigatorContentFolder", StrView(), true);
@@ -103,6 +105,14 @@ void BrainSettings::initialize() {
   window_always_active = get_bool("Debug", "WindowAlwaysActive", false);
   show_sprites = get_bool("Debug", "ShowSprites", true);
 #endif
+}
+
+void BrainSettings::set_gamepad_mode(bool gamepad) {
+  // The original's per-platform settings for these modes: the Xbox's gamepad with the cursor snapping
+  // between controls, and the PC's free mouse cursor.
+  use_gamepad = gamepad;
+  use_mouse = !gamepad;
+  menu_cursor_mode = gamepad ? CursorMode::SnapToControl : CursorMode::Free;
 }
 
 void BrainSettings::apply_to(EngineSettings& s) const {

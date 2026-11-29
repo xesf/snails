@@ -378,6 +378,9 @@ class ScreenNavigator {
   void language_changed();
   void gameplay_mode_changed();
   void game_window_activated();
+  // The input mode switched (BrainSettings::live_input_switching): the screens take the new menu
+  // cursor mode.
+  void input_mode_changed();
   void game_window_deactivated();
   void update(BrainGameTime& t);
   void draw();

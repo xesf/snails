@@ -32,7 +32,8 @@ void GameplayScreen::initialize(ScreenNavigator* navigator) {
   InputBase::Config c;
   c.use_mouse = settings().use_mouse;
   c.use_keyboard = settings().use_keyboard;
-  c.use_gamepad = settings().use_gamepad;
+  c.use_gamepad = settings().use_gamepad || settings().live_input_switching;  // devices for both modes
+  c.use_mouse = settings().use_mouse || settings().live_input_switching;
   c.use_touch = settings().use_touch;
   delete input_;
   input_ = new GameplayInput(navigator->input_source());

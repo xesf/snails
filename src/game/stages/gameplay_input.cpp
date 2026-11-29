@@ -2,6 +2,8 @@
 
 #include <strings.h>
 
+#include "configuration/game_settings.h"
+
 namespace snails {
 
 namespace b = gameplay_buttons;
@@ -43,7 +45,8 @@ void GameplayInput::update(const BrainGameTime& t) {
     game_buttons |= b::CursorMotion;
     motion_position = m->position();  // ViewportRatio is 1: the mouse is already in game coordinates
   }
-  if (GamePadInput* g = gamepad()) {
+  GamePadInput* g = settings().gamepad_mode() || !mouse() ? gamepad() : nullptr;  // see BrainSettings
+  if (g) {
     namespace x = xna_buttons;
     if (g->clicked(x::A)) game_buttons |= b::ActionClicked;
     if (g->pressed(x::A)) game_buttons |= b::ActionDown | b::ActionPressed;

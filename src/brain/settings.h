@@ -31,6 +31,11 @@ class BrainSettings {
   bool prefer_multi_sampling = true, create_app_folders = true;
   bool use_keyboard = true, use_mouse = true, use_gamepad = true, use_touch = true, with_rumble = true;
   CursorMode menu_cursor_mode = CursorMode::Free;
+  // Desktops and the Steam Deck: keyboard, mouse and gamepad are all available, and the last one used
+  // decides the input mode (use_mouse / use_gamepad, the menu cursor mode and the prompts).
+  bool live_input_switching = false;
+  bool gamepad_mode() const { return use_gamepad && !use_mouse; }
+  void set_gamepad_mode(bool gamepad);
   bool use_vsync = false, use_async_loading = false;
   String navigator_content_folder, navigator_content_id, startup_screen_group, startup_screen;
   bool fps_locked = false, supports_shader_effects = false, use_achievements = true, use_leaderboards = false;

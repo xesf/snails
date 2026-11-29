@@ -129,6 +129,7 @@ void BrainGame::tick(TimeSpan elapsed) {
   samples_->update(xna_time_);
   music_->update(xna_time_);
   InputBase::update_devices(xna_time_);  // the input devices were components too
+  if (settings_ && settings_->live_input_switching) update_input_mode();
   services().real_time_ms += elapsed.total_ms();
 
   if (accessing_storage_ || exiting_) return;
@@ -141,6 +142,24 @@ void BrainGame::tick(TimeSpan elapsed) {
   game_time_.update(elapsed, total_time_);
   services().game_time_multiplier = game_time_.multiplier();
   navigator_->update(game_time_);
+}
+
+void BrainGame::update_input_mode() {
+  // The last device used decides the mode (docs/PLAN.md section 4), checked before the screens read
+  // their input so the press that switches is handled in the new mode.
+  GamePadInput* pad = InputBase::gamepad();
+  MouseInput* mouse = InputBase::mouse();
+  KeyboardInput* keyboard = InputBase::keyboard();
+  bool pad_used = pad && pad->activity();
+  bool desk_used = (mouse && mouse->activity()) || (keyboard && keyboard->any_key_pressed());
+  bool gamepad = settings_->gamepad_mode();
+  if (pad_used && !gamepad) gamepad = true;
+  else if (desk_used && !pad_used && gamepad) gamepad = false;
+  else return;
+  settings_->set_gamepad_mode(gamepad);
+  settings_->apply_to(services().settings);
+  if (navigator_) navigator_->input_mode_changed();
+  BRAIN_LOG_INFO("input mode: %s", gamepad ? "gamepad" : "keyboard and mouse");
 }
 
 void BrainGame::draw() {

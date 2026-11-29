@@ -2,6 +2,8 @@
 
 #include <math.h>
 
+#include "game_services.h"
+
 namespace brain {
 
 u32 KeyboardInput::pressed_keys(u8* out, u32 max) const {
@@ -215,7 +217,7 @@ void InputBase::update(const BrainGameTime& t) {
       prev_motion_position = motion_position;
     }
   }
-  if (gamepad_) {
+  if (gamepad_ && (services().settings.use_gamepad || !mouse_)) {  // the gamepad mode, or no mouse at all
     GamePadInput& g = *gamepad_;
     if (g.clicked(A)) actions |= Accept;
     if (g.clicked(X)) actions |= Cancel;

@@ -189,3 +189,77 @@ TEST(stage_object_flags_add_pipe_separated_numbers) {
   CHECK(o.can_collide());
   CHECK(o.dynamic_flags == 1);
 }
+
+namespace {
+struct PadSource : InputSource {  // a connected pad and a mouse, driven by the test
+  RawMouse m;
+  RawGamePad g;
+  RawMouse mouse() override { return m; }
+  RawKeyboard keyboard() override { return RawKeyboard(); }
+  RawGamePad gamepad(i32 i) override { return i == 0 ? g : RawGamePad(); }
+  RawTouch touch() override { return RawTouch(); }
+  void set_mouse_position(i32 x, i32 y) override { m.x = (f32)x; m.y = (f32)y; }
+  void set_vibration(i32, f32, f32) override {}
+  bool app_active() override { return true; }
+};
+}  // namespace
+
+TEST(input_mode_follows_the_last_device_used) {
+  // LiveInputSwitching (on for desktops): the gamepad's Xbox mode (snapping menu cursor) when the pad
+  // is used, the PC's free mouse cursor when the mouse is.
+  ContentLibrary lib;
+  if (!lib.load_all(SNAILS_CONTENT_DIR)) {
+    printf("  (skipped: no packs in %s)\n", SNAILS_CONTENT_DIR);
+    return;
+  }
+  Services saved = services();
+  {
+    SoftDevice dev(1280, 720);
+    PadSource src;
+    src.g.connected = true;
+    Mixer mixer(48000);
+    Cursor cursor;
+    services().cursor = &cursor;
+    TestGame game;
+    BrainGame::InitParams p;
+    p.device = &dev;
+    p.input = &src;
+    p.content = &lib;
+    p.mixer = &mixer;
+    CHECK(game.initialize(p));
+    BrainSettings& st = game.settings();
+    CHECK(st.live_input_switching);
+    CHECK(!st.gamepad_mode() && st.menu_cursor_mode == CursorMode::Free);
+    game.navigator().navigate_to_startup();
+    FixedTicker ticker;
+    auto frames = [&](int count) {
+      for (int f = 0; f < count; ++f) {
+        u32 n = ticker.advance(1.0 / 60);
+        for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
+      }
+    };
+    frames(5);
+    src.g.buttons = 0x1000;  // A
+    frames(1);
+    CHECK(st.gamepad_mode() && st.menu_cursor_mode == CursorMode::SnapToControl);
+    CHECK(services().settings.use_gamepad && !services().settings.use_mouse);
+    UIScreen* ui = game.navigator().active_screen() ? game.navigator().active_screen()->as_ui_screen() : nullptr;
+    CHECK(ui && ui->cursor_mode == CursorMode::SnapToControl);
+    src.g.buttons = 0;
+    frames(2);
+    CHECK(st.gamepad_mode());  // an idle pad keeps the mode
+    src.m.x = 300;
+    src.m.y = 200;
+    frames(1);
+    CHECK(!st.gamepad_mode() && st.menu_cursor_mode == CursorMode::Free && services().settings.use_mouse);
+    CHECK(ui->cursor_mode == CursorMode::Free);
+    InputBase::destroy_devices();
+  }
+  Services& s = services();
+  s.cursor = saved.cursor;
+  s.device = saved.device;
+  s.brain_settings = saved.brain_settings;
+  s.settings = saved.settings;
+  s.viewport = saved.viewport;
+  s.render_transform = saved.render_transform;
+}

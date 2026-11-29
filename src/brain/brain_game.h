@@ -117,6 +117,7 @@ class BrainGame {
   virtual void on_initialize() {}
   // SnailsGame.SetupRenderViewport and SetupProjectionMatrix.
   virtual void setup_render_viewport();
+  void update_input_mode();
   virtual void setup_projection_matrix();
 
   BrainSettings* settings_ = nullptr;
