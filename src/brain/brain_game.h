@@ -58,6 +58,7 @@ class BrainGame {
     u32 backbuffer_width = 1280, backbuffer_height = 720;
     i32 rand_seed = 0;  // DateTime.Now.Millisecond in the original; fixed for replays and tests
     LanguageCode language = LanguageCode::en;  // LanguageManager.GetDefaultSystemLanguage()
+    const char* settings_platform = "MacOSX";  // the game-settings <Condition> platform
   };
 
   BrainGame();
@@ -99,6 +100,7 @@ class BrainGame {
   LineBatch& line_batch() { return *line_batch_; }
   BrainGameTime& game_time() { return game_time_; }
   BrainSettings& settings() { return *settings_; }
+  const String& settings_platform() const { return settings_platform_; }
   Camera2D& active_camera() { return *active_camera_; }
   void set_active_camera(Camera2D* c) { active_camera_ = c; }
   Camera2D& default_camera() { return default_camera_; }
@@ -121,6 +123,7 @@ class BrainGame {
   virtual void setup_projection_matrix();
 
   BrainSettings* settings_ = nullptr;
+  String settings_platform_ = String("MacOSX");
   bool accessing_storage_ = false;
 
  private:

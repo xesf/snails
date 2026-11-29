@@ -23,6 +23,10 @@ struct Config {
 };
 
 bool init(const Config& config);
+// The game-settings platform whose <Condition>s apply: "MacOSX" on desktops (the FNA build's branch on
+// every desktop), "PSMobile" on the Vita (the original's PlayStation Mobile target: 960 x 544, pad and
+// touch).
+const char* settings_platform();
 void shutdown();
 // Pumps OS events and updates the input state. Returns false once the user asked to quit.
 bool poll_events();
@@ -75,7 +79,16 @@ struct GamePadState {
   f32 left_trigger = 0, right_trigger = 0;
 };
 
+// The first two fingers on a touch screen (the Vita's front panel), in backbuffer pixels.
+struct TouchState {
+  bool active = false, second = false;
+  f32 x = 0, y = 0, x2 = 0, y2 = 0;
+  u32 presses = 0;            // first-finger downs seen (see MouseState)
+  f32 press_x = 0, press_y = 0;
+};
+
 const KeyboardState& keyboard();
+const TouchState& touch();
 const MouseState& mouse();
 const GamePadState& gamepad(u32 index);  // index 0..3
 // Moves the mouse pointer (backbuffer pixels), like Mouse.SetPosition.

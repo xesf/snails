@@ -230,7 +230,7 @@ void SoftDevice::triangle(const DrawState& st, const Surface* tex, const Vertex&
 
       u8* d = &dst.rgba[i * 4];
       Vec4 dc{d[0] / 255.0f, d[1] / 255.0f, d[2] / 255.0f, d[3] / 255.0f};
-      Vec4 o;
+      Vec4 o = src;  // every BlendMode sets it; initialized for GCC
       switch (st.blend) {
         case BlendMode::Opaque: o = src; break;
         case BlendMode::AlphaBlend: {

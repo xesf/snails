@@ -649,6 +649,11 @@ void drawable_size(u32& w, u32& h) {
 }
 
 const KeyboardState& keyboard() { return g_keyboard; }
+const TouchState& touch() {  // no touch screen
+  static TouchState none;
+  return none;
+}
+const char* settings_platform() { return "MacOSX"; }
 const MouseState& mouse() { return g_mouse; }
 const GamePadState& gamepad(u32 i) { return g_pads[i < 4 ? i : 0]; }
 

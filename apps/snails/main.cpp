@@ -190,10 +190,14 @@ const char* medal_name(i32 m) { return m >= 0 && m < 4 ? MEDAL_NAMES[m] : "?"; }
 // The medal a recording reached: its header (V1.2) or, for older files, the file name ("_Gold").
 i32 recorded_medal(const GameplayRecorder::Record& rec) {
   if (rec.medal_won >= 0) return rec.medal_won;
-  const char* name = rec.filename.c_str();
-  if (strcasestr(name, "gold")) return 3;
-  if (strcasestr(name, "silver")) return 2;
-  if (strcasestr(name, "bronze")) return 1;
+  String lower(rec.filename);  // strcasestr is not in every libc (newlib)
+  char* s = (char*)lower.c_str();
+  for (; *s; ++s)
+    if (*s >= 'A' && *s <= 'Z') *s = (char)(*s + 32);
+  const char* name = lower.c_str();
+  if (strstr(name, "gold")) return 3;
+  if (strstr(name, "silver")) return 2;
+  if (strstr(name, "bronze")) return 1;
   return 0;
 }
 
@@ -290,6 +294,7 @@ int run_window(const ContentLibrary& lib, const char* stage_spec, const char* sc
   p.mixer = &mixer;
   plat::drawable_size(p.backbuffer_width, p.backbuffer_height);
   p.extend_view = g_extend_view;
+  p.settings_platform = plat::settings_platform();
   p.rand_seed = (i32)((u64)(plat::time_seconds() * 1000) % 1000);  // DateTime.Now.Millisecond
   p.language = system_language();
   if (scripted) {

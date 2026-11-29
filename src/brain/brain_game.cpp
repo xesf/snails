@@ -79,6 +79,7 @@ bool BrainGame::initialize(const InitParams& p) {
   backbuffer_w_ = p.backbuffer_width;
   backbuffer_h_ = p.backbuffer_height;
 
+  settings_platform_ = String(p.settings_platform ? p.settings_platform : "MacOSX");
   resources_ = new ResourceManager(*device_, *p.content);
   s.resources = resources_;
   load_settings();

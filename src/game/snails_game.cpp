@@ -30,7 +30,7 @@ SnailsGame::~SnailsGame() {
 void SnailsGame::load_settings() {
   const Record* r = resources().record(generic_consts::SETTINGS_RESOURCE_NAME, CACHE_STATIC);
   // The FNA build compiled the MacOSX branch of BrainSettings on every desktop.
-  if (r && game_settings_.load(*r, "MacOSX")) settings_ = &game_settings_;
+  if (r && game_settings_.load(*r, settings_platform())) settings_ = &game_settings_;
   String custom = String::format("%s/CustomStages", save_dir_.c_str());
   if (game_settings_.allow_custom_stages) game_settings_.custom_stages_folder = custom;
 }

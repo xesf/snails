@@ -49,7 +49,21 @@ RawGamePad PlatformInputSource::gamepad(i32 index) {
   return g;
 }
 
-RawTouch PlatformInputSource::touch() { return RawTouch(); }  // macOS: no touch screen
+RawTouch PlatformInputSource::touch() {
+  const TouchState& t = plat::touch();
+  auto to_game = [&](f32 x, f32 y) {
+    return Vector2(viewport_.width ? (x - viewport_.x) * vw_ / (f32)viewport_.width : 0,
+                   viewport_.height ? (y - viewport_.y) * vh_ / (f32)viewport_.height : 0);
+  };
+  RawTouch r;
+  r.active = t.active;
+  r.position = to_game(t.x, t.y);
+  r.second = t.second;
+  r.position2 = to_game(t.x2, t.y2);
+  r.presses = t.presses;
+  r.press_position = to_game(t.press_x, t.press_y);
+  return r;
+}
 
 void PlatformInputSource::set_mouse_position(i32 x, i32 y) {
   f32 px = (f32)viewport_.x + (f32)x * (f32)viewport_.width / vw_;
