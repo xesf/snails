@@ -86,4 +86,24 @@ String text_to_utf8(const u8* bytes, u32 size);
 // C#-compatible number formatting: shortest text that parses back to the same double.
 void append_double(String& out, f64 v);
 
+// .NET string.Format for the forms the game uses: {n}, {n:00} (zero-padded integers) and {{ }}.
+struct FormatArg {
+  bool is_int;
+  i64 i = 0;
+  StrView s;
+  FormatArg(i32 v) : is_int(true), i(v) {}
+  FormatArg(i64 v) : is_int(true), i(v) {}
+  FormatArg(u32 v) : is_int(true), i(v) {}
+  FormatArg(StrView v) : is_int(false), s(v) {}
+  FormatArg(const char* v) : is_int(false), s(v) {}
+  FormatArg(const String& v) : is_int(false), s(v.view()) {}
+};
+String cs_format(StrView fmt, const FormatArg* args, u32 count);
+inline String cs_format(StrView fmt) { return cs_format(fmt, nullptr, 0); }
+template <typename... A>
+String cs_format(StrView fmt, const A&... a) {
+  const FormatArg args[] = {FormatArg(a)...};
+  return cs_format(fmt, args, (u32)sizeof...(A));
+}
+
 }  // namespace brain

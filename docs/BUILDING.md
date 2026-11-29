@@ -5,6 +5,8 @@ Requirements: CMake 3.20 or later, a C++17 compiler (Apple clang, GCC or Clang),
 ```sh
 make            # configure and build (Debug, in build/)
 make test       # all tests
+make play       # the game in a window (Metal)
+make shots      # the game headless on the software renderer, PNG frames in build/shots
 make run        # the viewer: real content through SpriteBatch, Metal renderer
 make help       # every target
 ```
@@ -27,6 +29,8 @@ ctest --test-dir build --output-on-failure
 | `src/brain/content` | Runtime formats: `.spk` packs, `REC1` records, `TEX1` textures (see `content/formats.h`) |
 | `src/brain/gfx` | Graphics device interface, software reference renderer, `SpriteBatch`, `SpriteFont` (XNA semantics) |
 | `src/brain/audio` | Mixer: PCM voices with volume, pitch and pan, plus streamed QOA music (replaces SoundEffect and MediaPlayer) |
+| `src/game` | The SnailsEngine port: settings, levels catalogue, player profiles and saves, screens and their controls |
+| `apps/snails` | The game executable; `--headless` renders on the software renderer and scripts mouse input (`--click`, `--move`) |
 | `src/platform` | Platform layer (`platform.h`); `macos/` has Cocoa, Metal, GameController and CoreAudio |
 | `apps/viewer` | `snails-viewer`, the phase 2 test bed |
 | `tools/snailsc` | Content compiler |

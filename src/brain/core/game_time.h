@@ -15,6 +15,9 @@ struct TimeSpan {
   f64 total_ms() const { return (f64)ticks / TICKS_PER_MS; }
   f64 total_seconds() const { return (f64)ticks / (TICKS_PER_MS * 1000); }
   i32 milliseconds() const { return (i32)((ticks / TICKS_PER_MS) % 1000); }  // TimeSpan.Milliseconds
+  i32 seconds() const { return (i32)((ticks / TICKS_PER_SECOND) % 60); }      // TimeSpan.Seconds
+  i32 minutes() const { return (i32)((ticks / (TICKS_PER_SECOND * 60)) % 60); }
+  i32 hours() const { return (i32)((ticks / (TICKS_PER_SECOND * 3600)) % 24); }
 };
 
 class BrainGameTime {

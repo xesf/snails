@@ -59,7 +59,20 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | UI core: UIControl, ControlCollection, UITimer, Screen, UIScreen, ScreenNavigator, ScreensData, ScreenGlobalCache, Cursor/SoftwareCursor, Fade/Grayout/Blur transitions | done |
 | UI controls: Button, Image, Label, Menu, MenuItem(Collection), Slider, ScrollablePanel, TextFontLabel(Input), SpriteFontLabel, TextBox, Mask, Panel (`ui/controls.*`) | done (the slider's focus loop, a stack overflow in the original, stops after one round) |
 | BrainGame (fixed-tick loop, services wiring, viewport and projection from SnailsGame) | done (`brain_game.*`) |
-| SnailsEngine (phase 4) | next |
+
+
+| SnailsEngine | State |
+|---|---|
+| Consts, Enums, ScreenTypes, GameSettings, Formater | done |
+| Levels catalogue (LevelStage, ThemeSettings) | done; stage loading comes with Stage |
+| Player: PlayerProfile, PlayerStats, PlayerStageStats, PlayersProfileManager | done, with the `profile.sav` format and legacy `.bdf`/`.xdf` import |
+| Achievements (the game's checks) | `AchievementsType` only; `Register` waits for the gameplay port |
+| SnailsGame | boot, screen factory, cursors, footer messages |
+| Screens: Startup, BrainsLogo, MainMenu, Options (sound and language menus), ThemeSelection (HD), Quit | done |
+| Screens: AutoSave, Overscan (XBox only), Credits, Awards, HowToPlay, PlayerStats, Leaderboards, Login, MessageBox, Purchase, Rate, LD theme selection | to do |
+| Common controls used by those screens (caption, board, button, menus, sliders, intro picture, stage and theme controls, medals) | done |
+| Transitions: ScreenTransitions, LeafTransition | done; SnailsBlur/GrayoutTransition come with the in-game screens |
+| Stages, StageObjects, Tutorials, in-game screens | next |
 
 ## Patterns for C# features
 

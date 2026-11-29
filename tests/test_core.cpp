@@ -62,3 +62,10 @@ TEST(array_push_own_element_while_growing) {
   for (int i = 0; i < 1000; ++i) a.push(a[0]);  // reallocates while reading a[0]
   CHECK(a.size() == 1001 && a[1000] == "first");
 }
+
+TEST(cs_format_placeholders) {
+  CHECK(cs_format("{0}/{1}", 3, 21) == "3/21");
+  CHECK(cs_format("{0:00}:{1:00},{2:000}", 1, 5, 7) == "01:05,007");
+  CHECK(cs_format("thumbs\\{0}_{1:00}.png", "ThemeA", 4) == "thumbs\\ThemeA_04.png");
+  CHECK(cs_format("{{x}} {2}", 1) == "{x} {2}");  // a missing argument stays as text
+}

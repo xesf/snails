@@ -6,6 +6,7 @@
 #include "screens/intro_screens.h"
 #include "screens/main_menu_screen.h"
 #include "screens/options_screen.h"
+#include "screens/theme_selection.h"
 #include "screens/transitions.h"
 #include "stages/levels.h"
 
@@ -70,6 +71,7 @@ Screen* SnailsGame::create_screen(ScreenNavigator* nav, StrView id) {
     case ScreenType::MainMenu: return new MainMenuScreen(nav);
     case ScreenType::Quit: return new QuitGameScreen(nav);
     case ScreenType::Options: return new OptionsScreen(nav);
+    case ScreenType::ThemeSelection: return new ThemeSelectionScreen(nav);  // HD (LD/LDW used ThemeSelectionLDScreen)
     default: return nullptr;  // not ported yet (the navigator logs it)
   }
 }

@@ -5,7 +5,7 @@
 //                                  software renderer, no window or audio, fixed 1/60 s frames; writes
 //                                  DIR/frame_NNNNN.png every K frames (and the last one). --click
 //                                  presses the left mouse button at frame F on (X, Y) in 1280 x 720
-//                                  coordinates, for scripted checks.
+//                                  coordinates, for scripted checks; --move F,X,Y only moves it.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,6 +32,7 @@ void audio_callback(f32* out, u32 frames, void* user) { ((Mixer*)user)->mix(out,
 struct Click {
   i32 frame;
   f32 x, y;
+  bool press = true;  // false: only move the mouse (--move)
 };
 
 // Input for headless runs: the mouse follows the scripted clicks.
@@ -102,7 +103,7 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
       if (c.frame == f) {
         src.m.x = c.x;
         src.m.y = c.y;
-        src.m.left = true;
+        src.m.left = c.press;
       }
     u32 n = ticker.advance(1.0 / 60);
     for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
@@ -174,8 +175,12 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--click") && i + 1 < argc) {
       Click c;
       if (sscanf(argv[++i], "%d,%f,%f", &c.frame, &c.x, &c.y) == 3) clicks.push(c);
+    } else if (!strcmp(argv[i], "--move") && i + 1 < argc) {
+      Click c;
+      c.press = false;
+      if (sscanf(argv[++i], "%d,%f,%f", &c.frame, &c.x, &c.y) == 3) clicks.push(c);
     } else {
-      fprintf(stderr, "usage: snails [--headless --frames N [--shot-every K] [--out DIR] [--click F,X,Y]...]\n");
+      fprintf(stderr, "usage: snails [--headless --frames N [--shot-every K] [--out DIR] [--click F,X,Y]... [--move F,X,Y]...]\n");
       return 2;
     }
   }

@@ -156,4 +156,36 @@ void append_double(String& out, f64 v) {
   out.append(buf, (u32)strlen(buf));
 }
 
+String cs_format(StrView fmt, const FormatArg* args, u32 count) {
+  String out;
+  for (u32 i = 0; i < fmt.len; ++i) {
+    char c = fmt[i];
+    if (c == '{' && i + 1 < fmt.len && fmt[i + 1] == '{') { out.append("{"); ++i; continue; }
+    if (c == '}' && i + 1 < fmt.len && fmt[i + 1] == '}') { out.append("}"); ++i; continue; }
+    if (c != '{') { out.append(fmt.sub(i, 1)); continue; }
+    u32 j = i + 1, idx = 0, width = 0;
+    bool digits = false;
+    while (j < fmt.len && fmt[j] >= '0' && fmt[j] <= '9') { idx = idx * 10 + (u32)(fmt[j] - '0'); ++j; digits = true; }
+    if (j < fmt.len && fmt[j] == ':') {
+      ++j;
+      while (j < fmt.len && fmt[j] == '0') { ++width; ++j; }
+    }
+    if (!digits || j >= fmt.len || fmt[j] != '}' || idx >= count) {  // not a placeholder: keep the text
+      out.append(fmt.sub(i, 1));
+      continue;
+    }
+    const FormatArg& a = args[idx];
+    if (a.is_int) {
+      String num = String::format("%lld", (long long)(a.i < 0 ? -a.i : a.i));
+      if (a.i < 0) out.append("-");
+      for (u32 k = num.size(); k < width; ++k) out.append("0");
+      out.append(num);
+    } else {
+      out.append(a.s);
+    }
+    i = j;
+  }
+  return out;
+}
+
 }  // namespace brain

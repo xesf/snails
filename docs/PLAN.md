@@ -34,7 +34,7 @@ Still to do in phase 2:
 - Build and run the reference harness. It needs mono, which is being installed.
 - Verifying the original's `TextFont` bitmap-font drawing. It arrives with the BrainEngine port in phase 3.
 
-**Phase 3 (BrainEngine port): the engine is ported.** `docs/PORTING.md` lists each subsystem. `BrainGame` boots the real screen data on a 120 Hz `FixedTicker` and letterboxes into the back buffer. The game's own screens arrive with the SnailsEngine port (phase 4); the phase 3 exit check (menus matching screenshots) needs both those screens and the reference harness.
+**Phase 3 (BrainEngine port): the engine is ported, and the menus run.** `docs/PORTING.md` lists each subsystem. `BrainGame` runs on a 120 Hz `FixedTicker` and letterboxes into the back buffer. With the first SnailsEngine screens (phase 4 work), the game boots through the logo to the main menu, options (sound and language) and theme and stage selection, on Metal and headless on the software renderer (`make play`, `make shots`). Matching those screens against the original still needs the reference harness (mono).
 
 ## 1. What we are porting
 
