@@ -126,6 +126,8 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
       }
     u32 n = ticker.advance(1.0 / 60);
     if (stage) {
+      // The StageStart screen ends the startup phase; until it is ported, end it after one second.
+      if (f == 60 && stage->state == Stage::StageState::Startup) stage->startup_ended();
       for (u32 i = 0; i < n; ++i) {
         TimeSpan dt = ticker.next_tick_length();
         BrainGameTime t;

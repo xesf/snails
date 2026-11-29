@@ -298,6 +298,31 @@ void Stage::add_snail(Ref<Snail> snail) {
   snails.push(move(snail));
 }
 
+void Stage::release_snail_king(Vector2 pos, WalkDirection dir) {
+  Ref<StageObject> o = stage_data().object(Snail::KING_ID);
+  if (Snail* s = o ? o->as_snail() : nullptr) release_snail(Ref<Snail>(s), pos, dir);
+}
+
+void Stage::release_snail(Vector2 pos, WalkDirection dir, StrView snail_id) {
+  Ref<StageObject> o = stage_data().object(snail_id);
+  if (Snail* s = o ? o->as_snail() : nullptr) release_snail(Ref<Snail>(s), pos, dir);
+}
+
+void Stage::release_snail(Ref<Snail> snail, Vector2 pos, WalkDirection dir) {
+  snail->set_x(pos.x + (f32)(board_->tile_width() / 2));
+  snail->set_y(pos.y + (f32)board_->tile_height());
+  snail->set_direction(dir);
+  snail->update_bounding_box();
+  if (snail->allow_stage_statistics) {
+    stats.set_num_snails_released(stats.num_snails_released() + 1);
+    stats.set_num_snails_to_release(stats.num_snails_to_release() - 1);
+    stats.set_num_snails_active(stats.num_snails_active() + 1);
+  }
+  Snail* s = snail.get();
+  add_snail(move(snail));
+  s->on_enter_stage();
+}
+
 void Stage::process_objects_to_add() {
   Array<Ref<StageObject>> add = objects_add;
   objects_add.clear();

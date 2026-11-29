@@ -1,10 +1,23 @@
 #include "stage_objects/stage_object_factory.h"
 
+#include "stage_objects/basic_objects.h"
+#include "stage_objects/snail.h"
+
 namespace snails {
 namespace stage_object_factory {
 
 Ref<StageObject> create(StageObjectType type) {
   switch (type) {
+    case StageObjectType::Snail: return make_ref<Snail>();
+    case StageObjectType::SnailKing: return make_ref<SnailKing>();
+    case StageObjectType::EvilSnail: return make_ref<EvilSnail>();
+    case StageObjectType::Prop: return make_ref<Prop>();
+    case StageObjectType::Slime: return make_ref<Slime>();
+    case StageObjectType::Apple: return make_ref<Apple>();
+    case StageObjectType::Vitamin: return make_ref<Vitamin>();
+    case StageObjectType::SnailCounter: return make_ref<SnailCounter>();
+    case StageObjectType::StageEntrance: return make_ref<StageEntrance>();
+    case StageObjectType::StageExit: return make_ref<StageExit>();
     default: return make_ref<StageObject>(type);  // not ported yet
   }
 }

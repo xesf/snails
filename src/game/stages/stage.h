@@ -20,6 +20,7 @@ namespace snails {
 class StageData;
 class StageObject;
 class Snail;
+enum class WalkDirection : i8;
 class Explosion;
 
 class Stage {
@@ -104,6 +105,9 @@ class Stage {
   void process_collision_detection();
   void process_particles_to_remove();
   void add_snail(Ref<Snail> snail);
+  void release_snail(Vector2 pos, WalkDirection dir, StrView snail_id);
+  void release_snail_king(Vector2 pos, WalkDirection dir);
+  void release_snail(Ref<Snail> snail, Vector2 pos, WalkDirection dir);
   void process_objects_to_add();
   void add_object_in_runtime(Ref<StageObject> obj);
   void remove_object(StageObject* obj);
