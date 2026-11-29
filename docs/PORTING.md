@@ -57,8 +57,8 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | BrainSettings (conditions per platform, presentation, touch; platform name from runtime facts) | done |
 | Player: BrainAchievement, AchievementsManager | done |
 | UI core: UIControl, ControlCollection, UITimer, Screen, UIScreen, ScreenNavigator, ScreensData, ScreenGlobalCache, Cursor/SoftwareCursor, Fade/Grayout/Blur transitions | done |
-| UI controls: Button, Image, Label, Menu, MenuItem(Collection), Slider, ScrollablePanel, TextFontLabel(Input), SpriteFontLabel, TextBox, Mask, Panel | next |
-| BrainGame (fixed-tick loop, services wiring) | to do |
+| UI controls: Button, Image, Label, Menu, MenuItem(Collection), Slider, ScrollablePanel, TextFontLabel(Input), SpriteFontLabel, TextBox, Mask, Panel (`ui/controls.*`) | done (the slider's focus loop, a stack overflow in the original, stops after one round) |
+| BrainGame (fixed-tick loop, services wiring) | next |
 
 ## Patterns for C# features
 
@@ -67,7 +67,8 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | Objects shared by several owners (effects in blenders, animations in queues) | `RefCounted` plus `Ref<T>` / `make_ref<T>()` (`core/ref.h`) |
 | `delegate` field (`OnEnd = this.Method`) | `Delegate<R(Args...)>::bind<T, &T::method>(obj)` (`core/delegate.h`) |
 | `event` (`+=`, `-=`) | `Event<Args...>` (`add`, `remove`, call) |
+| `new` property hiding a base field (`new bool Enabled`) | a `set_x()` method on the derived class; callers that hold the base type set the field directly, as C# did |
 | `GetType() == typeof(X)` | a virtual `type()` returning an enum |
 | `TimeSpan` from `GameTime` | `TimeSpan` in ticks (`core/game_time.h`). `total_ms()` is `TotalMilliseconds`; `milliseconds()` is `Milliseconds`, the integer component that several effects use |
 | `BrainGame.Rand`, `BrainGame.Settings` | `services().rand`, `services().settings` (`game_services.h`) |
-| Base constructor calling a virtual `Reset()` | C# dispatches to the derived override and C++ does not. Check that the derived constructor ends in the same state; so far every case does |
+| Base constructor calling a virtual `Reset()` | C# dispatches to the derived override and C++ does not. Check that the derived constructor ends in the same state. Where it does not (UITextFontLabel autosizing in the UILabel constructor), the derived constructor repeats the call |

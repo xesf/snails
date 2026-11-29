@@ -270,4 +270,139 @@ class UIMenu : public UIControl {
   UIMenuItem* selected_item_ = nullptr;
 };
 
+class UISlider : public UIControl {
+ public:
+  UIEvent on_value_changed, on_value_changed_ended;
+  Vector2 slider_start_position;
+  f32 step = 5;
+  bool auto_set_slider_slot = false;
+  f32 min_value = 0, max_value = 100;
+
+  UISlider(UIScreen* owner, StrView background_resource, StrView slider_resource);
+
+  f32 slider_margin() const { return slider_margin_; }
+  void set_slider_margin(f32 v) { slider_margin_ = v; need_slider_update_ = true; }
+  f32 slider_length() const { return slider_length_; }
+  void set_slider_length(f32 v) { slider_length_ = v; need_slider_update_ = true; }
+  SliderOrientation orientation() const { return orientation_; }
+  void set_orientation(SliderOrientation o) { orientation_ = o; need_slider_update_ = true; }
+  UIImage* image() const { return img_background_.get(); }
+  f32 value() const { return value_; }
+  void set_value(f32 v);
+  // `new` members of the original: they also set the images.
+  void set_drop_shadow(bool v);
+  void set_shadow_distance(Vector2 v);
+  void set_shadow_color(Color c);
+  void set_size(Size s) override;
+  void set_slider_slot_to_sprite_bb(bool center_in_slot);
+  void update(const BrainGameTime& t) override;
+
+ private:
+  void set_drag_started(bool v);
+  void set_slider_position();
+  void set_slider_to_control_size();
+  void on_focus_handler(UIControl*);
+  void slider_on_focus(UIControl*);
+  void slider_pointer_down(UIControl*);
+  void slider_pointer_up(UIControl*);
+  Ref<UIImage> img_background_, img_slider_;
+  f32 value_ = 0;
+  bool drag_started_ = false;
+  SliderOrientation orientation_ = SliderOrientation::Horizontal;
+  bool need_slider_update_ = false;
+  f32 slider_length_ = 0, slider_margin_ = 0;
+  Vector2 grab_offset_;  // units
+  bool focusing_ = false;
+};
+
+class UITextFontLabelInput : public UITextFontLabel {
+ public:
+  i32 max_length = 16;
+
+  UITextFontLabelInput(UIScreen* owner, const TextFont* font, StrView text = StrView());
+  bool has_text() const { return !text().empty(); }
+  void update(const BrainGameTime& t) override;
+
+ private:
+  void back_timer(UIControl*);
+  void back_timer2(UIControl*);
+  void delete_last_char();
+  void process_key(u8 k);
+  Ref<UITimer> back_timer_, back_timer2_;
+};
+
+class UITextBox : public UITextFontLabel {
+ public:
+  i32 input_length = 0;
+  bool use_password_char = false;
+  String keyboard_input_title, keyboard_input_description;
+
+  UITextBox(UIScreen* owner, const TextFont* font, i32 input_length);
+  const String& keyboard_input_title_resource_id() const { return title_resource_id_; }
+  void set_keyboard_input_title_resource_id(StrView id);
+  const String& keyboard_input_description_resource_id() const { return description_resource_id_; }
+  void set_keyboard_input_description_resource_id(StrView id);
+  void internal_language_changed() override;
+
+ private:
+  void on_accept_handler(UIControl*) {}  // the on-screen keyboard was Windows Phone only
+  String title_resource_id_, description_resource_id_;
+};
+
+class UIScrollablePanel : public UIPanel {
+ public:
+  enum class PanelOrientation : u8 { Horizontal, Vertical };
+  enum class PanState : u8 { None, DragStart, Dragging, DragEnd, Flicking };
+  enum class BoundType : u8 { Up, Down, Left, Right };
+
+  UIEvent on_scroll;
+  PanState state = PanState::None, previous_state = PanState::None;
+  PanelOrientation orientation;
+  Rectangle page_rect, clip_rect;  // pixels
+  f32 pan_distance = 0;
+  f64 pan_elapsed_time = 0;
+  bool clip_to_parent = false;
+  f32 bottom_margin = 0;
+
+  UIScrollablePanel(UIScreen* owner, PanelOrientation o) : UIScrollablePanel(owner, Vector2(), o) {}
+  UIScrollablePanel(UIScreen* owner, Vector2 position, PanelOrientation o);
+  ~UIScrollablePanel() override;
+
+  Rectangle page_rect_in_units() const;
+  void set_page_rect_in_units(const Rectangle& r);
+  Rectangle clip_rect_in_units() const;
+  void set_clip_rect_in_units(const Rectangle& r);
+  UISlider* connected_slider() const { return connected_slider_.get(); }
+
+  void update(const BrainGameTime& t) override;
+  void begin_draw() override;
+  void end_draw() override;
+  void stop_flick();
+  bool at_beginning() const;
+  bool at_end() const;
+  bool at_left_bound() const { return at_bound(BoundType::Left); }
+  bool at_right_bound() const { return at_bound(BoundType::Right); }
+  bool at_up_bound() const { return at_bound(BoundType::Up); }
+  bool at_down_bound() const { return at_bound(BoundType::Down); }
+  void set_scroll(f32 value);
+  void connect_slider(Ref<UISlider> slider);
+
+ protected:
+  bool at_bound(BoundType b) const;
+  Vector2 pan_start_position, previous_position, last_offset;
+
+ private:
+  Size parent_size() const { return parent()->unscaled_size(); }
+  Size parent_size_in_pixels() const { return units_to_pixels(parent_size()); }
+  void on_screen_start_handler(UIControl*) { stop_flick(); }
+  void slider_value_changed(UIControl*) { set_scroll(connected_slider_->value()); }
+  Ref<FlickEffect> flick_effect_;
+  Ref<UISlider> connected_slider_;
+};
+
+class UIHostedScrollablePanel : public UIScrollablePanel {
+ public:
+  using UIScrollablePanel::UIScrollablePanel;
+};
+
 }  // namespace brain

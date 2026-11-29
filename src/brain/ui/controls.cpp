@@ -1,6 +1,10 @@
 #include "ui/controls.h"
 
+#include <math.h>
+
 #include "game_services.h"
+#include "input/input.h"
+#include "localization/language_manager.h"
 #include "graphics/camera.h"
 #include "gfx/sprite_font.h"
 #include "resources/resource_manager.h"
@@ -602,6 +606,548 @@ void UIMenu::adjust_size_to_fit_items() {
     if (p.y + it->size().height > yy) yy = p.y + it->size().height;
   }
   set_size(Size(xx - x, yy - y));
+}
+
+// --- UISlider ----------------------------------------------------------------------------------------
+
+UISlider::UISlider(UIScreen* owner, StrView background_resource, StrView slider_resource) : UIControl(owner) {
+  if (background_resource.len) {
+    img_background_ = make_ref<UIImage>(owner, background_resource, StrView(CACHE_STATIC));
+    controls().add(img_background_);
+  }
+  cursor_stop = false;
+  on_focus.add(UIEvent::Handler::bind<UISlider, &UISlider::on_focus_handler>(this));
+  img_slider_ = make_ref<UIImage>(owner, slider_resource, StrView(CACHE_STATIC));
+  img_slider_->on_motion_pointer_down.add(UIEvent::Handler::bind<UISlider, &UISlider::slider_pointer_down>(this));
+  img_slider_->on_motion_pointer_up.add(UIEvent::Handler::bind<UISlider, &UISlider::slider_pointer_up>(this));
+  img_slider_->set_accept_controller_input(true);
+  img_slider_->name = "_Slider";
+  img_slider_->on_focus.add(UIEvent::Handler::bind<UISlider, &UISlider::slider_on_focus>(this));
+  controls().add(img_slider_);
+  min_value = 0;
+  max_value = 100;
+  step = 5;
+  if (img_background_) set_size(img_background_->size());
+  set_orientation(SliderOrientation::Horizontal);
+  set_value(0);
+  cursor_stop = false;
+}
+
+// The slider's OnFocus focuses the knob, and the knob's OnFocus raises the slider's OnFocus again. In the
+// original that loop only ended in a stack overflow; here the second round stops at the focused knob.
+void UISlider::on_focus_handler(UIControl*) {
+  if (focusing_) return;
+  focusing_ = true;
+  img_slider_->focus();
+  focusing_ = false;
+}
+
+void UISlider::slider_on_focus(UIControl*) {
+  if (UIControl* p = parent() ? parent()->as_control() : nullptr) p->on_focus(p);
+}
+
+void UISlider::set_value(f32 v) {
+  if (value_ != v) {
+    value_ = v;
+    if (value_ < min_value) value_ = min_value;
+    if (value_ > max_value) value_ = max_value;
+    set_slider_position();
+    on_value_changed(this);
+  }
+}
+
+void UISlider::set_drop_shadow(bool v) {
+  drop_shadow = v;
+  img_slider_->drop_shadow = v;
+  if (img_background_) img_background_->drop_shadow = v;
+}
+
+void UISlider::set_shadow_distance(Vector2 v) {
+  shadow_distance = v;
+  img_slider_->shadow_distance = v;
+  if (img_background_) img_background_->shadow_distance = v;
+}
+
+void UISlider::set_shadow_color(Color c) {
+  shadow_color = c;
+  img_slider_->shadow_color = c;
+  if (img_background_) img_background_->shadow_color = c;
+}
+
+void UISlider::set_size(Size s) {
+  UIControl::set_size(s);
+  need_slider_update_ = true;
+}
+
+void UISlider::set_drag_started(bool v) {
+  drag_started_ = v;
+  if (drag_started_) screen_owner->capture_cursor(this);
+  else screen_owner->release_cursor();
+}
+
+void UISlider::set_slider_position() {
+  f32 pos = 0;
+  if (max_value != 0) pos = slider_length_ * value_ / max_value;
+  if (orientation_ == SliderOrientation::Horizontal) img_slider_->set_position(slider_start_position + Vector2(pos, 0));
+  else img_slider_->set_position(slider_start_position + Vector2(0, pos));
+}
+
+void UISlider::slider_pointer_down(UIControl*) {
+  set_drag_started(true);
+  focus();
+  grab_offset_ = pixels_to_units(services().cursor->position - img_slider_->absolute_position_in_pixels());
+}
+
+void UISlider::slider_pointer_up(UIControl*) {
+  set_drag_started(false);
+  on_value_changed_ended(this);
+}
+
+void UISlider::update(const BrainGameTime& t) {
+  if (need_slider_update_ && auto_set_slider_slot) {
+    set_slider_to_control_size();
+    set_slider_position();
+    need_slider_update_ = false;
+  }
+  const Sprite* knob = img_slider_->sprite();
+  if (drag_started_ && knob) {
+    Vector2 cursor = pixels_to_units(services().cursor->position);
+    if (orientation_ == SliderOrientation::Horizontal) {
+      f32 pos = cursor.x - absolute_position().x - grab_offset_.x;
+      f32 lo = slider_start_position.x - pixels_to_units_x((f32)knob->width);
+      if (pos < lo) pos = lo;
+      if (pos > slider_start_position.x + slider_length_) pos = slider_start_position.x + slider_length_;
+      pos += pixels_to_units_x(knob->offset.x);
+      img_slider_->set_position(Vector2(pos, img_slider_->position().y));
+      set_value(max_value * (img_slider_->position().x - slider_start_position.x) / slider_length_);
+    } else {
+      f32 pos = cursor.y - absolute_position().y - grab_offset_.y;
+      f32 lo = slider_start_position.y - pixels_to_units_y((f32)knob->height);
+      if (pos < lo) pos = lo;
+      if (pos > slider_start_position.y + slider_length_) pos = slider_start_position.y + slider_length_;
+      pos += pixels_to_units_y(knob->offset.y);
+      img_slider_->set_position(Vector2(img_slider_->position().x, pos));
+      set_value(max_value * (img_slider_->position().y - slider_start_position.y) / slider_length_);
+    }
+  }
+  InputBase* in = screen_owner->input();
+  bool snap = screen_owner->cursor_mode == CursorMode::SnapToControl;
+  if (cursor_inside_ && snap && in) {
+    f32 delta = (f32)(step * (f32)t.elapsed_game().total_ms() / 100.0f);
+    if (in->has(InputBase::CursorLeft)) set_value(value_ - delta);
+    if (in->has(InputBase::CursorRight)) set_value(value_ + delta);
+    if (in->has(InputBase::CursorLeftReleased) || in->has(InputBase::CursorRightReleased)) on_value_changed_ended(this);
+  }
+  if (snap && img_slider_->has_focus() && knob && services().cursor)
+    services().cursor->position = img_slider_->absolute_position_in_pixels() + knob->offset;
+}
+
+void UISlider::set_slider_to_control_size() {
+  if (orientation_ == SliderOrientation::Horizontal) {
+    set_slider_length(size().width - slider_margin_ * 2);
+    slider_start_position = Vector2(slider_margin_, size().height / 2);
+  } else {
+    set_slider_length(size().height - slider_margin_ * 2);
+    slider_start_position = Vector2(size().width / 2, slider_margin_);
+  }
+}
+
+void UISlider::set_slider_slot_to_sprite_bb(bool center_in_slot) {
+  if (!img_background_ || !img_background_->sprite()) return;
+  const BoundingSquare& px = img_background_->sprite()->bounding_box();
+  // PixelsToScreenUnits(BoundingSquare): both corners converted.
+  BoundingSquare bs(pixels_to_units(px.upper_left), pixels_to_units(px.lower_right));
+  slider_start_position = bs.upper_left;
+  if (center_in_slot) {
+    if (orientation_ == SliderOrientation::Horizontal)
+      slider_start_position = Vector2(bs.upper_left.x, bs.upper_left.y + bs.height() / 2);
+    else
+      slider_start_position = Vector2(bs.upper_left.x + bs.width() / 2, bs.upper_left.y);
+  }
+  set_slider_length(bs.width());
+  set_slider_position();
+}
+
+// --- UITextFontLabelInput ----------------------------------------------------------------------------
+
+UITextFontLabelInput::UITextFontLabelInput(UIScreen* owner, const TextFont* font, StrView text)
+    : UITextFontLabel(owner, font, text) {
+  back_timer_ = make_ref<UITimer>(owner, 75, true);
+  back_timer_->on_timer.add(UIEvent::Handler::bind<UITextFontLabelInput, &UITextFontLabelInput::back_timer>(this));
+  back_timer_->enabled = true;
+  back_timer2_ = make_ref<UITimer>(owner, 50, true);
+  back_timer2_->on_timer.add(UIEvent::Handler::bind<UITextFontLabelInput, &UITextFontLabelInput::back_timer2>(this));
+  back_timer2_->enabled = false;
+  controls().add(back_timer_);
+  controls().add(back_timer2_);
+}
+
+void UITextFontLabelInput::delete_last_char() {
+  // Text is UTF-8 here; drop the whole last code point (the original removed one UTF-16 unit).
+  StrView t = text();
+  if (!t.len) return;
+  u32 n = t.len - 1;
+  while (n > 0 && ((u8)t[n] & 0xC0) == 0x80) --n;
+  set_text(t.sub(0, n));
+}
+
+void UITextFontLabelInput::back_timer(UIControl*) {
+  KeyboardInput* kb = InputBase::keyboard();
+  if (kb && kb->key_down(xna_keys::Back) && !back_timer2_->enabled) back_timer2_->enabled = true;
+}
+
+void UITextFontLabelInput::back_timer2(UIControl*) {
+  KeyboardInput* kb = InputBase::keyboard();
+  if (kb && kb->key_down(xna_keys::Back)) delete_last_char();
+}
+
+void UITextFontLabelInput::update(const BrainGameTime& t) {
+  UITextFontLabel::update(t);
+  KeyboardInput* kb = InputBase::keyboard();
+  if (!kb) return;
+  if (kb->key_released(xna_keys::Back)) {
+    back_timer_->enabled = false;
+    back_timer_->reset();
+    back_timer2_->enabled = false;
+    back_timer2_->reset();
+  } else if (kb->key_pressed(xna_keys::Back)) {
+    delete_last_char();
+    back_timer_->enabled = false;
+    back_timer_->reset();
+  } else if (kb->key_down(xna_keys::Back)) {
+    back_timer_->enabled = true;
+  } else {
+    u8 keys[256];
+    u32 n = kb->pressed_keys(keys, 256);
+    for (u32 i = 0; i < n; ++i) process_key(keys[i]);
+  }
+}
+
+void UITextFontLabelInput::process_key(u8 k) {
+  if ((i32)text().size() > max_length) return;
+  bool number = k >= 48 && k <= 57;
+  bool allowed = number || (k >= 65 && k <= 90) || k == 32;  // 0-9, A-Z, space
+  KeyboardInput* kb = InputBase::keyboard();
+  if (!allowed || !kb->key_pressed(k)) return;
+  String t = text();
+  if (k == xna_keys::Space) {
+    t.append(" ");
+  } else {
+    char c = (char)k;
+    if (!kb->shift_down() && !number) c = (char)(c + 32);
+    t.append(StrView(&c, 1));
+  }
+  set_text(t);
+}
+
+// --- UITextBox ---------------------------------------------------------------------------------------
+
+UITextBox::UITextBox(UIScreen* owner, const TextFont* font, i32 length) : UITextFontLabel(owner, font) {
+  on_accept.add(UIEvent::Handler::bind<UITextBox, &UITextBox::on_accept_handler>(this));
+  background_color = Color(0, 0, 0, 100);
+  input_length = length;
+  set_size(Size(2000, 500));
+  set_accept_controller_input(true);
+  set_autosize(false);
+}
+
+void UITextBox::set_keyboard_input_title_resource_id(StrView id) {
+  title_resource_id_ = id;
+  keyboard_input_title = language_manager::get_string(id);
+}
+
+void UITextBox::set_keyboard_input_description_resource_id(StrView id) {
+  description_resource_id_ = id;
+  keyboard_input_description = language_manager::get_string(id);
+}
+
+void UITextBox::internal_language_changed() {
+  UITextFontLabel::internal_language_changed();
+  // Both checks look at TextResourceId, as in the original.
+  if (!text_resource_id().empty()) keyboard_input_title = language_manager::get_string(title_resource_id_);
+  if (!text_resource_id().empty()) keyboard_input_description = language_manager::get_string(description_resource_id_);
+}
+
+// --- UIScrollablePanel -------------------------------------------------------------------------------
+
+UIScrollablePanel::UIScrollablePanel(UIScreen* owner, Vector2 position, PanelOrientation o) : UIPanel(owner) {
+  set_position(position);
+  orientation = o;
+  page_rect = Rectangle(0, 0, services().screen_width, services().screen_height);
+  clip_rect = Rectangle(0, 0, services().screen_width, services().screen_height);
+  flick_effect_ = make_ref<FlickEffect>(Vector2());
+  flick_effect_->active = false;
+  flick_effect_->auto_delete_on_end = false;
+  effects_blender.add(flick_effect_);
+  on_screen_start.add(UIEvent::Handler::bind<UIScrollablePanel, &UIScrollablePanel::on_screen_start_handler>(this));
+}
+
+UIScrollablePanel::~UIScrollablePanel() {
+  if (connected_slider_)
+    connected_slider_->on_value_changed.remove(
+        UIEvent::Handler::bind<UIScrollablePanel, &UIScrollablePanel::slider_value_changed>(this));
+}
+
+Rectangle UIScrollablePanel::page_rect_in_units() const {
+  return Rectangle((i32)pixels_to_units_x((f32)page_rect.x), (i32)pixels_to_units_y((f32)page_rect.y),
+                   (i32)pixels_to_units_x((f32)page_rect.width), (i32)pixels_to_units_y((f32)page_rect.height));
+}
+
+void UIScrollablePanel::set_page_rect_in_units(const Rectangle& r) {
+  page_rect = Rectangle((i32)units_to_pixels_x((f32)r.x), (i32)units_to_pixels_y((f32)r.y),
+                        (i32)units_to_pixels_x((f32)r.width), (i32)units_to_pixels_y((f32)r.height));
+}
+
+Rectangle UIScrollablePanel::clip_rect_in_units() const {
+  return Rectangle((i32)pixels_to_units_x((f32)clip_rect.x), (i32)pixels_to_units_y((f32)clip_rect.y),
+                   (i32)pixels_to_units_x((f32)clip_rect.width), (i32)pixels_to_units_y((f32)clip_rect.height));
+}
+
+void UIScrollablePanel::set_clip_rect_in_units(const Rectangle& r) {
+  clip_rect = Rectangle((i32)units_to_pixels_x((f32)r.x), (i32)units_to_pixels_y((f32)r.y),
+                        (i32)units_to_pixels_x((f32)r.width), (i32)units_to_pixels_y((f32)r.height));
+}
+
+void UIScrollablePanel::update(const BrainGameTime& t) {
+  UIPanel::update(t);
+  const i32 sw = services().screen_width, sh = services().screen_height;
+  if (clip_to_parent) {
+    UIControl* pc = parent()->as_control();
+    clip_rect = pc ? pc->bounding_box().to_rect() : Rectangle(0, 0, sw, sh);
+    clip_rect.height -= (i32)units_to_pixels_y(bottom_margin);
+    if (clip_rect.x + clip_rect.width > sw) clip_rect.width = sw - clip_rect.x;
+    if (clip_rect.y + clip_rect.height > sh) clip_rect.height = sh - clip_rect.y;
+    page_rect = clip_rect;
+  }
+  InputBase& in = *screen_owner->input();
+  previous_state = state;
+  if ((state == PanState::Flicking && !flick_effect_->active) || (state != PanState::Flicking && in.none()))
+    state = PanState::None;
+
+  if ((clip_to_parent && parent()->check_cursor_inside()) || !clip_to_parent) {
+    if ((orientation == PanelOrientation::Horizontal && in.has(InputBase::HorizontalDrag)) ||
+        (orientation == PanelOrientation::Vertical && in.has(InputBase::VerticalDrag))) {
+      if (state == PanState::None || state == PanState::Flicking) state = PanState::DragStart;
+    }
+  }
+  if (state != PanState::None && state != PanState::Flicking && in.has(InputBase::DragComplete))
+    state = PanState::DragEnd;
+
+  if (state == PanState::DragStart) {
+    pan_elapsed_time = 0;
+    pan_distance = 0;
+    pan_start_position = in.motion_position;
+    previous_position = position();
+    state = PanState::Dragging;
+  }
+
+  if (state == PanState::Dragging) {
+    pan_elapsed_time += t.elapsed_real().total_ms();
+    last_offset = in.motion_position - pan_start_position;
+    if (last_offset != Vector2()) {
+      pan_distance += last_offset.length();
+      if (orientation == PanelOrientation::Horizontal) {
+        f32 x = position_in_pixels().x + last_offset.x;
+        if (x > 0) {
+          x = 0;
+          stop_flick();
+        }
+        f32 x_max = fabsf(size_in_pixels().width - parent_size_in_pixels().width) * -1;
+        if (x < x_max) {
+          x = x_max;
+          stop_flick();
+        }
+        set_position_in_pixels(Vector2(x, position_in_pixels().y));
+        pan_start_position = in.motion_position;
+        update_layout();
+        on_scroll(this);
+      }
+      if (orientation == PanelOrientation::Vertical &&
+          ((last_offset.y < 0 && !at_end()) || (last_offset.y > 0 && !at_beginning()))) {
+        f32 y = position_in_pixels().y + last_offset.y;
+        if (y > 0) {
+          y = 0;
+          stop_flick();
+        }
+        f32 y_max = fabsf(size_in_pixels().height - (f32)page_rect.height) * -1;
+        if (y < y_max) {
+          y = y_max;
+          stop_flick();
+        }
+        set_position_in_pixels(Vector2(position_in_pixels().x, y));
+        pan_start_position = in.motion_position;
+        update_layout();
+        on_scroll(this);
+      }
+    }
+  }
+
+  if (state == PanState::DragEnd) {
+    // pan_distance is a sum of lengths, so the "< 0" half never holds (as in the original).
+    if (pan_distance > 20.0f && ((pan_distance < 0 && !at_end()) || (pan_distance > 0 && !at_beginning()))) {
+      state = PanState::Flicking;
+      f32 speed = last_offset.length() / (f32)t.elapsed_real().total_ms();
+      Vector2 pan = last_offset;
+      if (pan != Vector2()) {
+        pan = pan.normalized();
+        pan = pan * speed;
+        pan = pan * 1000.0f;
+        if (orientation == PanelOrientation::Horizontal) pan = Vector2(pan.x, 0);
+        if (orientation == PanelOrientation::Vertical) pan = Vector2(0, pan.y);
+        flick_effect_->reset(pan);
+        flick_effect_->active = true;
+      }
+    } else {
+      state = PanState::None;
+    }
+  }
+
+  if (state == PanState::Flicking) {
+    if (orientation == PanelOrientation::Horizontal) {
+      f32 x = position_in_pixels().x;
+      f32 x_max = fabsf(size_in_pixels().width - parent_size_in_pixels().width) * -1;
+      if (x > 0) {
+        x = 0;
+        state = PanState::None;
+      }
+      if (x < x_max) {
+        x = x_max;
+        state = PanState::None;
+      }
+      if (state == PanState::None) {
+        stop_flick();
+        set_position_in_pixels(Vector2(x, position_in_pixels().y));
+        pan_start_position = in.motion_position;
+        update_layout();
+      }
+      on_scroll(this);
+    }
+    if (orientation == PanelOrientation::Vertical && !at_end()) {
+      f32 y = position_in_pixels().y;
+      f32 y_max = fabsf(size_in_pixels().height - (f32)page_rect.height) * -1;
+      if (y > 0) {
+        y = 0;
+        state = PanState::None;
+      }
+      if (y < y_max) {
+        y = y_max;
+        state = PanState::None;
+      }
+      if (state == PanState::None) {
+        stop_flick();
+        set_position_in_pixels(Vector2(position_in_pixels().x, y));
+        pan_start_position = in.motion_position;
+        update_layout();
+      }
+      on_scroll(this);
+    }
+  }
+
+  if (orientation == PanelOrientation::Horizontal) {
+    if (position().x > 0) {
+      set_position(Vector2(0, position().y));
+      stop_flick();
+      on_scroll(this);
+    }
+    if (fabsf(position().x) > fabsf(width() - parent_size().width)) {
+      set_position(Vector2(width() - parent_size().width, 0));  // the sign and the reset y are the original's
+      stop_flick();
+      on_scroll(this);
+    }
+  } else {
+    if (position().y > 0) {
+      set_position(Vector2(position().x, 0));
+      stop_flick();
+      on_scroll(this);
+    }
+    if (fabsf(position().y) > fabsf(height() - parent_size().height)) {
+      set_position(Vector2(0, parent_size().height - height()));
+      stop_flick();
+      on_scroll(this);
+    }
+  }
+  if (connected_slider_) connected_slider_->set_value(-position().y);
+}
+
+void UIScrollablePanel::stop_flick() {
+  flick_effect_->active = false;
+  state = PanState::None;
+}
+
+bool UIScrollablePanel::at_beginning() const {
+  if (orientation == PanelOrientation::Horizontal) return position().x == 0;
+  return position().y == 0;
+}
+
+bool UIScrollablePanel::at_end() const {
+  if (orientation == PanelOrientation::Horizontal) {
+    if (width() - parent_size().width < 0) return true;
+    return fabsf(position().x) + 0.5f >= fabsf(width() - parent_size().width);
+  }
+  if (height() - parent_size().height < 0) return true;
+  return fabsf(position().y) + 0.5f >= fabsf(height() - parent_size().height);
+}
+
+bool UIScrollablePanel::at_bound(BoundType b) const {
+  const f32 threshold = 0.01f;
+  f32 x = fabsf(position_in_pixels().x), y = fabsf(position_in_pixels().y);
+  f32 x_max = fabsf(size_in_pixels().width - screen_owner->size_in_pixels().width);
+  f32 y_max = fabsf(size_in_pixels().height - (f32)page_rect.height);
+  if (orientation == PanelOrientation::Horizontal) {
+    if (b == BoundType::Left) return x < threshold;
+    if (b == BoundType::Right) return x > x_max - threshold;
+  } else {
+    if (b == BoundType::Up) return y < threshold;
+    if (b == BoundType::Down) return y > y_max - threshold;
+  }
+  return false;
+}
+
+void UIScrollablePanel::begin_draw() {
+  UIPanel::begin_draw();
+  if (!clip_to_parent) return;
+  screen_owner->suspend_draw();
+  // The original drew with XNA's default viewport projection and a scissor in backbuffer pixels, which
+  // equal screen pixels at the HD size it shipped at. Here the screen can be scaled into the viewport,
+  // so the batch uses the screen projection and the scissor is mapped to viewport pixels.
+  const Services& sv = services();
+  f32 sx = (f32)sv.viewport.width / (f32)sv.screen_width, sy = (f32)sv.viewport.height / (f32)sv.screen_height;
+  Rectangle sc((i32)(sv.viewport.x + clip_rect.x * sx), (i32)(sv.viewport.y + clip_rect.y * sy),
+               (i32)(clip_rect.width * sx), (i32)(clip_rect.height * sy));
+  sv.device->set_scissor(true, sc);
+  SpriteBatchState st;  // Begin(Immediate, AlphaBlend, CurrentSampler, null, scissor rasterizer)
+  st.sort = SpriteSortMode::Immediate;
+  st.blend = BlendMode::AlphaBlend;
+  st.transform = sv.render_transform;
+  sprite_batch().begin(st);
+}
+
+void UIScrollablePanel::end_draw() {
+  UIPanel::end_draw();
+  if (!clip_to_parent) return;
+  sprite_batch().end();
+  services().device->set_scissor(false, Rectangle());
+  screen_owner->resume_draw();
+}
+
+void UIScrollablePanel::set_scroll(f32 value) {
+  if (orientation == PanelOrientation::Horizontal) {
+    set_position(Vector2(-value, position().y));
+    if (connected_slider_) connected_slider_->set_value(-position().x);
+  } else {
+    set_position(Vector2(position().x, -value));
+    if (connected_slider_) connected_slider_->set_value(-position().y);
+  }
+  on_scroll(this);
+}
+
+void UIScrollablePanel::connect_slider(Ref<UISlider> slider) {
+  UIEvent::Handler h = UIEvent::Handler::bind<UIScrollablePanel, &UIScrollablePanel::slider_value_changed>(this);
+  if (connected_slider_) connected_slider_->on_value_changed.remove(h);
+  connected_slider_ = move(slider);
+  connected_slider_->on_value_changed.add(h);
+  connected_slider_->min_value = 0;
+  connected_slider_->max_value = height() - parent_size().height;
 }
 
 }  // namespace brain

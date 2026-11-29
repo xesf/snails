@@ -14,7 +14,12 @@ namespace {
 struct FakeSource : InputSource {
   RawMouse m;
   RawMouse mouse() override { return m; }
-  RawKeyboard keyboard() override { return RawKeyboard(); }
+  RawKeyboard k;
+  RawKeyboard keyboard() override { return k; }
+  void key(u8 code, bool down) {
+    if (down) k.down[code >> 3] |= (u8)(1 << (code & 7));
+    else k.down[code >> 3] &= (u8)~(1 << (code & 7));
+  }
   RawGamePad gamepad(i32) override { return RawGamePad(); }
   RawTouch touch() override { return RawTouch(); }
   void set_mouse_position(i32 x, i32 y) override { m.x = (f32)x; m.y = (f32)y; }
@@ -305,4 +310,66 @@ TEST(ui_menu_places_items_vertically) {
   CHECK(items[0]->parent() == nullptr && menu->controls().count() == 2);
   items[2]->on_focus(items[2].get());
   CHECK(menu->selected_item() == items[2].get());
+}
+
+TEST(ui_slider_clamps_and_places_the_knob) {
+  UiEnv env;
+  ScreenNavigator nav(env.src, ScreenNavigator::ScreenFactory::from(make_screen));
+  TestScreen screen(&nav);
+  Ref<UISlider> sl = make_ref<UISlider>(&screen, StrView(), StrView());
+  Counter changed;
+  sl->on_value_changed.add(UIControl::UIEvent::Handler::bind<Counter, &Counter::hit>(&changed));
+  sl->set_slider_length(1000);
+  sl->set_value(150);
+  CHECK(sl->value() == 100 && changed.n == 1);
+  sl->set_value(25);
+  CHECK(sl->controls()[0]->position() == Vector2(250, 0));
+  sl->set_value(25);
+  CHECK(changed.n == 2);  // unchanged values raise nothing
+}
+
+TEST(ui_scrollable_panel_scroll_bounds_and_slider) {
+  UiEnv env;
+  ScreenNavigator nav(env.src, ScreenNavigator::ScreenFactory::from(make_screen));
+  TestScreen screen(&nav);
+  Ref<UIPanel> host = make_ref<UIPanel>(&screen);
+  host->set_size(Size(5000, 5000));
+  Ref<UIScrollablePanel> p = make_ref<UIScrollablePanel>(&screen, UIScrollablePanel::PanelOrientation::Vertical);
+  p->set_size(Size(5000, 8000));
+  host->controls().add(p);
+  CHECK(p->at_beginning() && !p->at_end());
+  Ref<UISlider> sl = make_ref<UISlider>(&screen, StrView(), StrView());
+  p->connect_slider(sl);
+  CHECK(sl->max_value == 3000);
+  sl->set_value(3000);
+  CHECK(p->position().y == -3000 && p->at_end());
+  p->set_scroll(1000);
+  CHECK(sl->value() == 1000);
+}
+
+TEST(ui_text_input_types_and_deletes) {
+  UiEnv env;
+  ScreenNavigator nav(env.src, ScreenNavigator::ScreenFactory::from(make_screen));
+  TestScreen screen(&nav);
+  screen.initialize(&nav);
+  UITextFontLabelInput in(&screen, nullptr);
+  auto press = [&](u8 code, bool shift) {
+    env.src.key(xna_keys::LeftShift, shift);
+    env.src.key(code, true);
+    BrainGameTime t = tick();
+    InputBase::update_devices(t);
+    in.update(t);
+    env.src.key(code, false);
+    env.src.key(xna_keys::LeftShift, false);
+    t = tick();
+    InputBase::update_devices(t);
+    in.update(t);
+  };
+  press('H', true);
+  press('I', false);
+  press('7', false);
+  press(xna_keys::Space, false);
+  CHECK(in.text() == "Hi7 ");
+  press(xna_keys::Back, false);
+  CHECK(in.text() == "Hi7" && in.has_text());
 }
