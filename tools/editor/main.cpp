@@ -3,7 +3,7 @@
 //   snails-editor [--assets DIR] [STAGE_ID]
 //   snails-editor STAGE_ID --frames N --shot FILE.png [--select UID] [--save-to FILE]
 //                       [--set UID.FIELD=VALUE]... [--paint X,Y,TILE|-]... [--add ID,X,Y]...
-//                       [--delete UID]... [--play] [--mode select|tiles|objects]
+//                       [--delete UID]... [--undo N] [--play] [--mode select|tiles|objects]
 //                       scripted: apply the edits as the property panel does, draw N frames, write a
 //                       screenshot (and the stage) and quit
 //
@@ -14,6 +14,7 @@
 // object's fields (Enter applies). Ctrl or Cmd + S saves; quitting with unsaved changes writes them to
 // <file>.autosave instead of overwriting the source.
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,7 +54,10 @@ struct Editor {
   const char* assets = "assets/src";
   Levels* levels = nullptr;
   const LevelStage* level_stage = nullptr;
-  Record doc;  // the stage's source record (root "Stage")
+  Record doc;    // the stage's source record (root "Stage")
+  Record clean;  // `doc` as of the last change: what an undo returns to
+  Array<Record> undo_stack, redo_stack;
+  static constexpr u32 UNDO_LIMIT = 100;
   String path;
   bool dirty = false;
   Stage* stage = nullptr;
@@ -76,6 +80,37 @@ struct Editor {
     for (Record& o : objs->children)
       if (o.get_string("uid") == uid) return &o;
     return nullptr;
+  }
+
+  // Every edit of `doc` ends here: the state before it becomes an undo step.
+  void changed() {
+    undo_stack.push(move(clean));
+    if (undo_stack.size() > UNDO_LIMIT) undo_stack.remove_at(0);
+    redo_stack.clear();
+    clean = doc;
+    dirty = true;
+  }
+
+  void undo() {
+    if (undo_stack.empty()) return;
+    redo_stack.push(move(doc));
+    doc = move(undo_stack[undo_stack.size() - 1]);
+    undo_stack.pop();
+    clean = doc;
+    dirty = true;
+    rebuild(false);
+    status = String("undone");
+  }
+
+  void redo() {
+    if (redo_stack.empty()) return;
+    undo_stack.push(move(doc));
+    doc = move(redo_stack[redo_stack.size() - 1]);
+    redo_stack.pop();
+    clean = doc;
+    dirty = true;
+    rebuild(false);
+    status = String("redone");
   }
 
   Record* child(Record& r, StrView name) {
@@ -113,7 +148,7 @@ struct Editor {
       t.add("boardY", FieldValue::int32(y));
       tiles->children.insert(at, t);
     }
-    dirty = true;
+    changed();
     rebuild(false);
   }
 
@@ -142,7 +177,7 @@ struct Editor {
     r.add("posY", FieldValue::int32((i32)world.y));
     objs->children.push(r);
     selected_uid = uid;
-    dirty = true;
+    changed();
     rebuild(false);
     status = String::format("added %s", uid.c_str());
   }
@@ -155,7 +190,7 @@ struct Editor {
         objs->children.remove_at(i);
         status = String::format("deleted %s", selected_uid.c_str());
         selected_uid = String();
-        dirty = true;
+        changed();
         rebuild(false);
         return;
       }
@@ -206,6 +241,9 @@ struct Editor {
       return false;
     }
     doc = move(r);
+    clean = doc;
+    undo_stack.clear();
+    redo_stack.clear();
     path = p;
     level_stage = &ls;
     dirty = false;
@@ -275,7 +313,7 @@ struct Editor {
       if (f.name == StrView("posX")) f.value = FieldValue::int32((i32)o->position().x);
       if (f.name == StrView("posY")) f.value = FieldValue::int32((i32)o->position().y);
     }
-    dirty = true;
+    changed();
     rebuild(false);
   }
 };
@@ -333,6 +371,7 @@ int main(int argc, char** argv) {
   const char* initial = nullptr;
   const char *shot = nullptr, *select = nullptr, *save_to = nullptr;
   Array<const char*> sets, paints, adds, deletes;
+  i32 undos = 0;
   bool play = false;
   i32 frames = 0;
   for (int i = 1; i < argc; ++i) {
@@ -346,6 +385,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--add") && i + 1 < argc) adds.push(argv[++i]);
     else if (!strcmp(argv[i], "--delete") && i + 1 < argc) deletes.push(argv[++i]);
     else if (!strcmp(argv[i], "--play")) play = true;
+    else if (!strcmp(argv[i], "--undo") && i + 1 < argc) undos = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--mode") && i + 1 < argc) {
       ++i;
       ed.mode = !strcmp(argv[i], "tiles") ? Editor::Mode::Tiles : !strcmp(argv[i], "objects") ? Editor::Mode::Objects
@@ -397,7 +437,7 @@ int main(int argc, char** argv) {
       BRAIN_LOG_ERROR("--set %s: no such object field, or the value does not parse", s);
       return 1;
     }
-    ed.dirty = true;
+    ed.changed();
     ed.rebuild(false);
   }
   for (const char* s : paints) {  // X,Y,TILE (- erases)
@@ -418,6 +458,7 @@ int main(int argc, char** argv) {
     ed.selected_uid = String(s);
     ed.delete_selected();
   }
+  for (i32 i = 0; i < undos; ++i) ed.undo();
   if (play) ed.play();
   const SpriteFont* font = services().resources->sprite_font("fonts/dbgWindow", CACHE_STATIC);
   editor::Ui ui;
@@ -451,6 +492,11 @@ int main(int argc, char** argv) {
     in.escape = key_pressed(plat::keys::Escape);
     bool command = keys.is_down(plat::keys::LeftControl) || keys.is_down(plat::keys::RightControl) || keys.is_down(91);
     if (command && key_pressed('S') && ed.stage) ed.save();
+    bool shift = keys.is_down(plat::keys::LeftShift) || keys.is_down(plat::keys::RightShift);
+    if (command && key_pressed('Z') && ed.stage && !ed.playing && !ui.editing_text()) {
+      if (shift) ed.redo();
+      else ed.undo();
+    }
     if (!ui.editing_text() && key_pressed(46 /* Delete */) && !ed.playing) ed.delete_selected();
     ed.step_play();
     prev_keys = keys;
@@ -520,6 +566,26 @@ int main(int argc, char** argv) {
     SpriteBatch& sb = *services().sprite_batch;
     if (ed.stage) {
       ed.stage->draw_board_view();
+      // Links (linkTo: switches to what they switch, entrances to counters...), in world coordinates.
+      {
+        SpriteBatchState st;
+        st.sort = SpriteSortMode::Immediate;
+        st.transform = ed.stage->camera().transform * services().render_transform;
+        sb.begin(st);
+        f32 t = 2 / ed.stage->camera().scale.x;
+        for (const Ref<StageObject>& o : ed.stage->objects) {
+          bool sel = o->unique_id == ed.selected_uid.view();
+          for (StageObject* l : o->linked_objects) {
+            Vector2 a = o->aa_bounding_box.center(), b = l->aa_bounding_box.center(), d = b - a;
+            f32 len = d.length();
+            if (len < 1) continue;
+            Color c = sel ? Color(255, 200, 40, 230) : Color(80, 200, 255, 160);
+            sb.draw(services().rect_texture, a, nullptr, c, atan2f(d.y, d.x), Vector2(0, 0.5f), Vector2(len, t),
+                    SPRITE_NONE);
+          }
+        }
+        sb.end();
+      }
       // Selection outline, in world coordinates.
       if (StageObject* o = ed.live_object(ed.selected_uid)) {
         SpriteBatchState st;
@@ -601,7 +667,7 @@ int main(int argc, char** argv) {
           String value = legacy::to_string(f.value);
           if (ui.field(f.name, value, !editable(f.value.type))) {
             if (set_field(f, value)) {
-              ed.dirty = true;
+              ed.changed();
               ed.rebuild(false);
             } else {
               ed.status = String::format("'%s' is not a valid %s", value.c_str(), f.name.c_str());
@@ -610,7 +676,21 @@ int main(int argc, char** argv) {
         }
         if (ui.button("Delete object (Del)")) ed.delete_selected();
       } else {
-        ui.label("Click an object to select it.");
+        // The stage's own fields: goal, snails, times, light, start-up camera...
+        ui.label("Stage (click an object to edit it)", Color(255, 200, 40, 255));
+        for (Field& f : ed.doc.fields) {
+          String value = legacy::to_string(f.value);
+          // The key guards against copied stage files (Levels.LoadStage); id and format name the file.
+          bool fixed = f.name == StrView("key") || f.name == StrView("id") || f.name == StrView("format");
+          if (ui.field(f.name, value, fixed || !editable(f.value.type))) {
+            if (set_field(f, value)) {
+              ed.changed();
+              ed.rebuild(false);
+            } else {
+              ed.status = String::format("'%s' is not a valid %s", value.c_str(), f.name.c_str());
+            }
+          }
+        }
       }
     } else {
       ui.label("Open a stage from the list.");
