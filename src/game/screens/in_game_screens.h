@@ -1,7 +1,6 @@
 #pragma once
-// Port of SnailsEngine/Screens: StageCompletedScreen, MissionFailedScreen and InGameOptionsScreen, with
-// UIGoldMedalInfoPanel. Missing for now: the ThemeUnlocked pop-up (an unlocked theme is announced on the
-// theme selection screen instead), HowToPlay and the controller help.
+// Port of SnailsEngine/Screens: StageCompletedScreen, MissionFailedScreen, InGameOptionsScreen and
+// ThemeUnlockedScreen, with UIGoldMedalInfoPanel and UIStars. HowToPlay comes with the tutorial.
 
 #include "screens/controls/common.h"
 #include "screens/controls/intro_picture.h"
@@ -22,6 +21,54 @@ class UIGoldMedalInfoPanel : public UIControl {
   Ref<UIPanel> pnl_container_;
   Ref<UIImage> img_info_;
   Ref<UIValuedCaption> cap_level_, cap_gold_;
+};
+
+class UIStars : public UIControl {
+ public:
+  UIStars(UIScreen* owner, i32 num_stars, i32 duration, i32 stars_duration_min, i32 stars_duration_max);
+  void initialize();
+  void update(const BrainGameTime& t) override;
+  void draw() override;
+
+ private:
+  struct Star {
+    Vector2 position;
+    f32 speed = 0, scale = 0, fade_speed = 0, color_alpha = 0;
+    Color color;
+    f64 release_time = 0, cur_release_time = 0, decay_time = 0, cur_decay_time = 0;
+    bool visible = false;
+  };
+  void randomize(Star& s);
+  const Sprite* sprite_ = nullptr;
+  Array<Star> stars_;
+  i32 star_count_, duration_, elapsed_duration_ = 0, duration_max_, duration_min_;
+  bool duration_expired_ = false;
+};
+
+class ThemeUnlockedScreen : public SnailsScreen {
+ public:
+  explicit ThemeUnlockedScreen(ScreenNavigator* owner) : SnailsScreen(owner, ScreenType::ThemeUnlocked) {}
+  void on_load() override;
+  void on_start() override;
+
+ private:
+  void on_initialize_from_content_handler(UIControl*);
+  void on_after_initialize_from_content_handler(UIControl*);
+  void btn_proceed(UIControl*);
+  void btn_stage_sel(UIControl*);
+  void board_on_show(UIControl*);
+  Ref<UISnailsBoard> board_;
+  Ref<UISnailsMenuTitle> title_;
+  Ref<UISnailsButton> btn_stage_sel_, btn_proceed_;
+  Ref<UISnailsThemeIcon> img_theme_;
+  Array<Ref<UICaption>> cap_help_;
+  Ref<UIStars> stars_;
+  Ref<Sample> unlock_sound_;
+  ThemeType unlocked_theme_ = ThemeType::None;
+  ScreenType next_screen_ = ScreenType::None;
+  String next_group_;
+  Ref<Transition> opening_transition_;
+  Vector2 message_position_;
 };
 
 class StageCompletedScreen : public SnailsScreen {
@@ -55,6 +102,7 @@ class StageCompletedScreen : public SnailsScreen {
   void show_labels_ended();
   void show_medal();
   void set_unlocked_theme(ThemeType t);
+  void show_theme_unlocked(StrView group, ScreenType next, Ref<Transition> opening);
 
   Ref<UISnailsMenuTitle> title_;
   Ref<UIValuedCaption> cap_snails_delivered_, cap_time_taken_, cap_snails_bonus_, cap_coins_bonus_, cap_time_bonus_,

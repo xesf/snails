@@ -65,6 +65,190 @@ void UIGoldMedalInfoPanel::on_screen_start_handler(UIControl*) {
   cap_gold_->set_value(StrView(v));
 }
 
+// --- UIStars ----------------------------------------------------------------------------------------
+
+UIStars::UIStars(UIScreen* owner, i32 num_stars, i32 duration, i32 min, i32 max)
+    : UIControl(owner), star_count_(num_stars), duration_(duration), duration_max_(max), duration_min_(min) {
+  sprite_ = services().resources->sprite("spriteset/common-elements-1", "Star", CACHE_STATIC);
+  set_accept_controller_input(false);
+}
+
+void UIStars::randomize(Star& s) {
+  DotNetRandom& r = services().rand;
+  s.position = Vector2((f32)r.next((i32)size().width), (f32)r.next((i32)size().height));
+  s.scale = 0.4f + (f32)r.next(60) / 100.0f;
+  s.speed = 0.8f + (f32)r.next(100) / 100.0f;
+  s.fade_speed = 0.04f;
+  s.color = Color{(u8)(128 + r.next(128)), (u8)(128 + r.next(128)), (u8)(128 + r.next(128)), 255};
+  s.color_alpha = 1;
+  s.decay_time = duration_min_ + r.next(duration_max_ - duration_min_);
+  s.cur_decay_time = 0;
+}
+
+void UIStars::initialize() {
+  stars_.clear();
+  for (i32 i = 0; i < star_count_; ++i) {
+    Star s;
+    randomize(s);
+    s.release_time = services().rand.next(2000);
+    s.visible = false;
+    stars_.push(s);
+  }
+  elapsed_duration_ = 0;
+  duration_expired_ = false;
+}
+
+void UIStars::update(const BrainGameTime& t) {
+  UIControl::update(t);
+  i32 ms = t.elapsed_game().milliseconds();  // the integer Milliseconds component, as in the original
+  if (elapsed_duration_ < duration_) elapsed_duration_ += ms;
+  else duration_expired_ = true;
+  for (Star& s : stars_) {
+    if (s.visible) {
+      s.position = s.position - Vector2(0, s.speed * ms);
+      s.cur_decay_time += ms;
+      if (s.cur_decay_time > s.decay_time) {  // fade out; the alpha compounds every update, as in the original
+        s.color = Color{(u8)(i32)(s.color.r * s.color_alpha), (u8)(i32)(s.color.g * s.color_alpha),
+                        (u8)(i32)(s.color.b * s.color_alpha), (u8)(i32)(s.color.a * s.color_alpha)};
+        s.color_alpha -= s.fade_speed * ms / 1000.0f;
+        if (s.color.a == 0) {
+          randomize(s);
+          s.visible = false;
+        }
+      }
+    } else if (!duration_expired_) {
+      s.cur_release_time += ms;
+      if (s.cur_release_time >= s.release_time) {
+        s.cur_release_time = s.release_time;  // recycled stars come back without a pause
+        s.visible = true;
+      }
+    }
+  }
+}
+
+void UIStars::draw() {
+  UIControl::draw();
+  if (!sprite_) return;
+  Vector2 base = absolute_position_in_pixels();
+  for (const Star& s : stars_)
+    if (s.visible) sprite_->draw_scaled(sprite_batch(), units_to_pixels(s.position) + base, 0, 0, s.scale, s.scale, s.color);
+}
+
+// --- ThemeUnlockedScreen -----------------------------------------------------------------------------
+
+static constexpr f32 THEME_UNLOCK_LINE_SPACING = 400;
+
+void ThemeUnlockedScreen::on_load() {
+  SnailsScreen::on_load();
+  name = "ThemeUnlocked";
+  background_image = nullptr;
+  background_color = Color{0, 0, 0, 175};
+  on_initialize_from_content.add(H::bind<ThemeUnlockedScreen, &ThemeUnlockedScreen::on_initialize_from_content_handler>(this));
+  on_after_initialize_from_content.add(H::bind<ThemeUnlockedScreen, &ThemeUnlockedScreen::on_after_initialize_from_content_handler>(this));
+  board_ = make_ref<UISnailsBoard>(this, UISnailsBoard::BoardType::LightWoodMedium);
+  board_->name = "_board";
+  board_->set_parent_alignment(align::Horizontaly);
+  board_->on_show.add(H::bind<ThemeUnlockedScreen, &ThemeUnlockedScreen::board_on_show>(this));
+  board_->set_size(Size(board_->size().width, 5800));
+  controls().add(board_);
+  title_ = make_ref<UISnailsMenuTitle>(this);
+  title_->name = "_title";
+  title_->set_text_resource_id("TITLE_THEME_UNLOCK");
+  title_->set_board_size(UISnailsMenuTitle::TitleSize::Big);
+  board_->controls().add(title_);
+  img_theme_ = make_ref<UISnailsThemeIcon>(this);
+  img_theme_->name = "_imgTheme";
+  img_theme_->set_parent_alignment(align::Horizontaly);
+  board_->controls().add(img_theme_);
+  Array<String> help;
+  language_manager::get_multi_string("LBL_THEME_UNLOCK_HELP", help);
+  for (const String& line : help) {
+    Ref<UICaption> c = make_ref<UICaption>(this, line, Color::white(), UICaption::CaptionStyle::NormalTextSmall);
+    c->set_parent_alignment(align::Horizontaly);
+    board_->controls().add(c);
+    cap_help_.push(c);
+  }
+  btn_stage_sel_ = make_ref<UISnailsButton>(this, "BTN_STAGE_SELECTION", UISnailsButton::ButtonSizeType::Medium, InputBase::Back,
+                                            H::bind<ThemeUnlockedScreen, &ThemeUnlockedScreen::btn_stage_sel>(this), false);
+  btn_stage_sel_->name = "_btnStageSel";
+  btn_stage_sel_->set_parent_alignment(align::Bottom);
+  btn_stage_sel_->set_button_action(UISnailsButton::ButtonActionType::StageSelection);
+  board_->controls().add(btn_stage_sel_);
+  btn_proceed_ = make_ref<UISnailsButton>(this, "BTN_PROCEED", UISnailsButton::ButtonSizeType::Medium, InputBase::None,
+                                          H::bind<ThemeUnlockedScreen, &ThemeUnlockedScreen::btn_proceed>(this), false);
+  btn_proceed_->name = "_btnProceed";
+  btn_proceed_->set_parent_alignment(align::Bottom);
+  btn_proceed_->set_button_action(UISnailsButton::ButtonActionType::Next);
+  board_->controls().add(btn_proceed_);
+  stars_ = make_ref<UIStars>(this, 20, 2600, 500, 1000);
+  stars_->name = "_stars";
+  stars_->set_size(Size(board_->size().width, 500));
+  board_->controls().add(stars_);
+  unlock_sound_ = services().resources->sample(audio_tags::THEME_UNLOCKED, CACHE_TEMPORARY);
+}
+
+void ThemeUnlockedScreen::on_initialize_from_content_handler(UIControl*) {
+  message_position_ = content_vector2("messagePosition", message_position_);
+}
+
+void ThemeUnlockedScreen::on_after_initialize_from_content_handler(UIControl*) {
+  Vector2 p = message_position_;
+  for (Ref<UICaption>& c : cap_help_) {
+    c->set_position(p);
+    p = p + Vector2(0, THEME_UNLOCK_LINE_SPACING);
+  }
+}
+
+void ThemeUnlockedScreen::on_start() {
+  SnailsScreen::on_start();
+  disable_input();
+  board_->set_visible(false);
+  board_->show();
+  ScreenGlobalCache& c = navigator()->global_cache;
+  next_screen_ = (ScreenType)c.get_int(global_cache_keys::THEME_UNLOCK_NEXT_SCREEN, (i64)ScreenType::None);
+  next_group_ = c.get_string(global_cache_keys::THEME_UNLOCK_NEXT_SCREEN_GROUP, StrView());
+  opening_transition_ = Ref<Transition>(static_cast<Transition*>(c.get_object(global_cache_keys::THEME_UNLOCK_OPEN_TRANSITION)));
+  unlocked_theme_ = (ThemeType)c.get_int(global_cache_keys::THEME_UNLOCK_UNLOCKED_THEME, (i64)ThemeType::None);
+  if (next_screen_ == ScreenType::ThemeSelection) {
+    btn_stage_sel_->set_visible(false);
+    btn_proceed_->set_parent_alignment(align::Horizontaly | align::Bottom);
+  } else {
+    btn_stage_sel_->set_visible(true);
+    btn_proceed_->set_parent_alignment(align::Bottom);
+  }
+  if (unlocked_theme_ != ThemeType::None) {
+    img_theme_->set_theme(unlocked_theme_);
+    for (Ref<UICaption>& cap : cap_help_) cap->set_blend_color(colors::ThemeCaptions[(i32)unlocked_theme_]);
+  }
+  stars_->initialize();
+  disable_input();
+  switch (unlocked_theme_) {
+    case ThemeType::ThemeB: notify(achievements_type::UnlockEgyptTheme); break;
+    case ThemeType::ThemeC: notify(achievements_type::UnlockGraveyardTheme); break;
+    case ThemeType::ThemeD: notify(achievements_type::UnlockGoldminesTheme); break;
+    default: break;
+  }
+  if (unlock_sound_) unlock_sound_->play();
+}
+
+void ThemeUnlockedScreen::btn_proceed(UIControl*) {
+  disable_input();
+  navigator()->global_cache.set_bool(global_cache_keys::AUTO_SELECT_STAGE, false);
+  navigate_to(next_group_, screen_type_name(next_screen_), ScreenTransitions::leafs_closing, opening_transition_);
+}
+
+void ThemeUnlockedScreen::btn_stage_sel(UIControl*) {
+  disable_input();
+  navigator()->global_cache.set_bool(global_cache_keys::AUTO_SELECT_STAGE, false);  // show the theme icons, with the new one
+  navigate_to("MainMenu", screen_type_name(ScreenType::ThemeSelection), ScreenTransitions::leafs_closing,
+              ScreenTransitions::leafs_opening);
+}
+
+void ThemeUnlockedScreen::board_on_show(UIControl*) {
+  enable_input();
+  btn_proceed_->focus();
+}
+
 // --- StageCompletedScreen ----------------------------------------------------------------------------
 
 void StageCompletedScreen::on_load() {
@@ -222,8 +406,20 @@ void StageCompletedScreen::set_unlocked_theme(ThemeType t) {
   navigator()->global_cache.set_int(global_cache_keys::THEME_UNLOCK_UNLOCKED_THEME, (i64)t);
 }
 
+void StageCompletedScreen::show_theme_unlocked(StrView group, ScreenType next, Ref<Transition> opening) {
+  ScreenGlobalCache& c = navigator()->global_cache;
+  c.set_string(global_cache_keys::THEME_UNLOCK_NEXT_SCREEN_GROUP, group);
+  c.set_int(global_cache_keys::THEME_UNLOCK_NEXT_SCREEN, (i64)next);
+  c.set_object(global_cache_keys::THEME_UNLOCK_OPEN_TRANSITION, Ref<RefCounted>(opening.get()));
+  pop_up(screen_type_name(ScreenType::ThemeUnlocked), false);
+}
+
 void StageCompletedScreen::btn_again(UIControl*) {
   fade_samples();
+  if (unlocked_theme_ != ThemeType::None) {
+    show_theme_unlocked("InGame", ScreenType::StageStart, Ref<Transition>());
+    return;
+  }
   ScreenGlobalCache& c = navigator()->global_cache;
   c.set_bool(global_cache_keys::SHOW_TIP_ON_LOADING, false);
   c.set_int(global_cache_keys::STAGE_START_SCREEN_CALLER, (i64)ScreenType::StageCompleted);
@@ -232,6 +428,10 @@ void StageCompletedScreen::btn_again(UIControl*) {
 
 void StageCompletedScreen::btn_back(UIControl*) {
   fade_samples();
+  if (unlocked_theme_ != ThemeType::None) {
+    show_theme_unlocked("MainMenu", ScreenType::ThemeSelection, ScreenTransitions::leafs_opening);
+    return;
+  }
   navigator()->global_cache.set_bool(global_cache_keys::AUTO_SELECT_STAGE, true);
   navigate_to("MainMenu", screen_type_name(ScreenType::ThemeSelection), ScreenTransitions::leafs_closing,
               ScreenTransitions::leafs_opening);
@@ -246,7 +446,8 @@ void StageCompletedScreen::btn_next(UIControl*) {
     c.set_bool(global_cache_keys::STAGE_START_SHOW_XBOX_HELP, false);
     c.set_bool(global_cache_keys::SHOW_TIP_ON_LOADING, true);
     c.set_int(global_cache_keys::STAGE_START_SCREEN_CALLER, (i64)ScreenType::StageCompleted);
-    navigate_to(screen_type_name(ScreenType::StageStart), ScreenTransitions::leafs_closing, Ref<Transition>());
+    if (unlocked_theme_ != ThemeType::None) show_theme_unlocked("InGame", ScreenType::StageStart, Ref<Transition>());
+    else navigate_to(screen_type_name(ScreenType::StageStart), ScreenTransitions::leafs_closing, Ref<Transition>());
   } else {
     navigate_to_purchase();
   }

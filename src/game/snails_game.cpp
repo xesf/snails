@@ -76,6 +76,7 @@ Screen* SnailsGame::create_screen(ScreenNavigator* nav, StrView id) {
     case ScreenType::Options: return new OptionsScreen(nav);
     case ScreenType::ThemeSelection: return new ThemeSelectionScreen(nav);  // HD (LD/LDW used ThemeSelectionLDScreen)
     case ScreenType::Credits: return new CreditsScreen(nav);
+    case ScreenType::ThemeUnlocked: return new ThemeUnlockedScreen(nav);
     case ScreenType::StageStart: return new StageStartScreen(nav);
     case ScreenType::Gameplay: return new GameplayScreen(nav);
     case ScreenType::InGameOptions: return new InGameOptionsScreen(nav);
