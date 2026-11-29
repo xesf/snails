@@ -9,7 +9,8 @@
 //                                  --stage THEME:N starts that stage (also without --headless).
 //                                  --screen NAME[@GROUP] opens that screen (group MainMenu by default).
 //   --size WxH (headless back buffer, default 1280x720) and --letterbox (keep the original's
-//   letterboxed 1280 x 720 instead of extending the view) apply to every mode.
+//   letterboxed 1280 x 720 instead of extending the view) apply to every mode. --platform NAME runs
+//   headless with another platform's settings, e.g. --platform PSMobile --size 960x544 for the Vita.
 //   snails --frames N [--shot-every K] [--out DIR] [--stage THEME:N]
 //                                  the window on the platform's GPU renderer, but stepped like
 //                                  --headless (fixed 1/60 s frames, seed 1) and closed after N frames,
@@ -131,6 +132,7 @@ void start_screen(const char* spec) {
 
 u32 g_headless_w = 1280, g_headless_h = 720;  // --size
 bool g_extend_view = true;                     // --letterbox turns it off
+const char* g_settings_platform = nullptr;     // --platform (headless): another platform's settings
 
 int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const char* out_dir, const Array<Click>& clicks,
                  const char* stage_spec, const char* screen_spec) {
@@ -150,6 +152,7 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
   p.backbuffer_width = W;
   p.backbuffer_height = H;
   p.extend_view = g_extend_view;
+  if (g_settings_platform) p.settings_platform = g_settings_platform;
   p.rand_seed = 1;
   p.language = LanguageCode::en;
   if (!game.initialize(p)) return 1;
@@ -372,6 +375,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--max-minutes") && i + 1 < argc) max_minutes = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%ux%u", &g_headless_w, &g_headless_h);
     else if (!strcmp(argv[i], "--letterbox")) g_extend_view = false;
+    else if (!strcmp(argv[i], "--platform") && i + 1 < argc) g_settings_platform = argv[++i];
     else if (!strcmp(argv[i], "--click") && i + 1 < argc) {
       Click c;
       if (sscanf(argv[++i], "%d,%f,%f", &c.frame, &c.x, &c.y) == 3) clicks.push(c);
