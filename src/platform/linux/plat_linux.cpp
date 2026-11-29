@@ -142,6 +142,8 @@ struct X11 {
   Display* (*XOpenDisplay)(const char*);
   int (*XCloseDisplay)(Display*);
   int (*XDefaultScreen)(Display*);
+  int (*XDisplayWidth)(Display*, int);
+  int (*XDisplayHeight)(Display*, int);
   Window (*XRootWindow)(Display*, int);
   Colormap (*XCreateColormap)(Display*, Window, Visual*, int);
   Window (*XCreateWindow)(Display*, Window, int, int, unsigned, unsigned, unsigned, int, unsigned, Visual*,
@@ -204,7 +206,8 @@ bool load_x11() {
     return false;
   }
   return sym(x.lib, x.XOpenDisplay, "XOpenDisplay") && sym(x.lib, x.XCloseDisplay, "XCloseDisplay") &&
-         sym(x.lib, x.XDefaultScreen, "XDefaultScreen") && sym(x.lib, x.XRootWindow, "XRootWindow") &&
+         sym(x.lib, x.XDefaultScreen, "XDefaultScreen") && sym(x.lib, x.XDisplayWidth, "XDisplayWidth") &&
+         sym(x.lib, x.XDisplayHeight, "XDisplayHeight") && sym(x.lib, x.XRootWindow, "XRootWindow") &&
          sym(x.lib, x.XCreateColormap, "XCreateColormap") && sym(x.lib, x.XCreateWindow, "XCreateWindow") &&
          sym(x.lib, x.XDestroyWindow, "XDestroyWindow") && sym(x.lib, x.XStoreName, "XStoreName") &&
          sym(x.lib, x.XMapWindow, "XMapWindow") && sym(x.lib, x.XInternAtom, "XInternAtom") &&
@@ -455,6 +458,12 @@ bool init(const Config& c) {
   }
   int screen = x.XDefaultScreen(g_display);
   Window root = x.XRootWindow(g_display, screen);
+  // On the Steam Deck (Steam sets SteamDeck=1) and when asked for full screen, open at the screen's size
+  // so the first frame already has the display's aspect (the extended view is chosen at startup).
+  const char* deck = getenv("SteamDeck");
+  bool full = c.fullscreen || (deck && deck[0] == '1');
+  u32 win_w = full ? (u32)x.XDisplayWidth(g_display, screen) : c.width;
+  u32 win_h = full ? (u32)x.XDisplayHeight(g_display, screen) : c.height;
   const int fb_attribs[] = {0x8012 /* GLX_X_RENDERABLE */, 1, 0x8010 /* GLX_DRAWABLE_TYPE */, 1 /* WINDOW */,
                             0x8011 /* GLX_RENDER_TYPE */, 1 /* RGBA */, 0x22 /* GLX_X_VISUAL_TYPE */,
                             0x8002 /* TRUE_COLOR */, 8, 8, 9, 8, 10, 8, 11, 8 /* RGBA sizes */,
@@ -473,11 +482,11 @@ bool init(const Config& c) {
   swa.colormap = x.XCreateColormap(g_display, root, vi->visual, 0 /* AllocNone */);
   swa.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask |
                    StructureNotifyMask | FocusChangeMask;
-  g_window = x.XCreateWindow(g_display, root, 0, 0, c.width, c.height, 0, vi->depth, 1 /* InputOutput */, vi->visual,
+  g_window = x.XCreateWindow(g_display, root, 0, 0, win_w, win_h, 0, vi->depth, 1 /* InputOutput */, vi->visual,
                              CWBorderPixel | CWColormap | CWEventMask, &swa);
   x.XFree(vi);
-  g_width = c.width;
-  g_height = c.height;
+  g_width = win_w;
+  g_height = win_h;
   x.XStoreName(g_display, g_window, c.title);
   g_wm_delete = x.XInternAtom(g_display, "WM_DELETE_WINDOW", 0);
   x.XSetWMProtocols(g_display, g_window, &g_wm_delete, 1);
@@ -504,7 +513,7 @@ bool init(const Config& c) {
   for (Pad& p : g_evpads) p = Pad();
   pad_scan();
   g_next_pad_scan = time_seconds() + 2.0;
-  if (c.fullscreen) set_fullscreen(true);
+  if (full) set_fullscreen(true);
   return true;
 }
 
