@@ -318,8 +318,12 @@ bool InputBase::check_action_start_pressed() {
       gamepad_->player_index = idx;
       controller_index_ = idx;
     }
-    return idx != -1;
+    if (idx != -1) return true;
   }
+  // Any other way to start (the intro's "press any button"): the pad's A and Start edges, a click, a tap.
+  if (gamepad_ && gamepad_->activity()) return true;
+  if (mouse_ && mouse_->pressed(MOUSE_LEFT)) return true;
+  if (touch_ && touch_->check_action_start_pressed()) return true;
   return has(InputBase::Start) || has(Accept);
 }
 

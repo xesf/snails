@@ -36,7 +36,10 @@ void MainMenuScreen::on_load() {
   intro_picture_->set_parent_alignment(align::HorizontalyVertically);
   intro_picture_->hide_effect = make_ref<ColorEffect>(Color(255, 255, 255, 255), Color(0, 0, 0, 0), 0.05f, false);
   intro_picture_->show_effect = make_ref<ColorEffect>(Color(0, 0, 0, 0), Color(255, 255, 255, 255), 0.025f, false);
-  intro_picture_->scale_childs(Vector2(settings().ratio_native_width(), settings().ratio_native_height()));
+  // The picture is drawn for the native 1280 wide screen: scale it to the canvas (not the window's nominal size,
+  // which on the Vita is 960 while the canvas is the HD one), so it reaches the right edge on a wide canvas.
+  f32 canvas_ratio = (f32)services().screen_width / (f32)settings().native_screen_width;
+  intro_picture_->scale_childs(Vector2(canvas_ratio, canvas_ratio));
   controls().add(intro_picture_);
 
   cap_press_any_key_ = make_ref<UICaption>(this, "", Color::white(), UICaption::CaptionStyle::IntroPressAnyKey);

@@ -87,6 +87,15 @@ class MouseInput {
     latch(current_.left, previous_.left, current_.left_presses, previous_.left_presses);
     latch(current_.right, previous_.right, current_.right_presses, previous_.right_presses);
     latch(current_.middle, previous_.middle, current_.middle_presses, previous_.middle_presses);
+    if (warped_) {  // the game's own cursor move (a pad driving the pointer) is not the player using the mouse
+      f32 dx = current_.x - (f32)warp_x_, dy = current_.y - (f32)warp_y_;
+      if (dx * dx + dy * dy <= 9.0f) {
+        previous_.x = current_.x;
+        previous_.y = current_.y;
+      } else {
+        warped_ = false;
+      }
+    }
   }
   i32 x() const { return (i32)current_.x; }
   i32 y() const { return (i32)current_.y; }
@@ -110,9 +119,16 @@ class MouseInput {
     return dx * dx + dy * dy > 4.0f || pressed(MOUSE_LEFT) || pressed(MOUSE_RIGHT) || pressed(MOUSE_MIDDLE) ||
            current_.wheel != previous_.wheel;
   }
-  void set_position(i32 x, i32 y) { src_.set_mouse_position(x, y); }
+  void set_position(i32 x, i32 y) {
+    src_.set_mouse_position(x, y);
+    warp_x_ = x;
+    warp_y_ = y;
+    warped_ = true;
+  }
 
  private:
+  i32 warp_x_ = 0, warp_y_ = 0;
+  bool warped_ = false;
   static void latch(bool& down, bool was_down, u32 presses, u32 previous_presses) {
     if (presses != previous_presses && !down && !was_down) down = true;
   }

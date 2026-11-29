@@ -218,6 +218,9 @@ void BrainGame::setup_render_viewport() {
     f32 h = bw * (f32)s.screen_height / (f32)s.screen_width;
     vp = Rectangle(0, (i32)((bh - h) / 2), (i32)backbuffer_w_, (i32)h);
   }
+  // A canvas rounded to whole units can miss the back buffer's aspect by a hair (1280x725 on 960x544): the
+  // viewport then came out a pixel short and left a line of the clear colour. Within a pixel, fill it.
+  if (vp.width >= (i32)backbuffer_w_ - 1 && vp.height >= (i32)backbuffer_h_ - 1) vp = Rectangle(0, 0, (i32)backbuffer_w_, (i32)backbuffer_h_);
   s.viewport = vp;  // SetViewport
   device_->set_viewport(vp);
 }
