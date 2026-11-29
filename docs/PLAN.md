@@ -42,6 +42,8 @@ Still to do in phase 2:
 
 **Phase 6 (PS Vita): builds, not yet run.** The GXM renderer, SceCtrl, touch and SceAudio layer compile with vitasdk, and `tools/linux/build_vita.sh` produces `snails.vpk`. The Vita uses the original's PSMobile settings; its presentation checks out in the software renderer (`--platform PSMobile --size 960x544`). Hardware is needed for the GXM details marked in `vita/gxm_device.cpp`, 60 fps and the memory budget.
 
+**Phase 7 (editors): the stage editor has started.** `snails-editor` (macOS and Linux) runs the real engine with an in-house immediate-mode UI. It edits a stage's source record and rebuilds the live stage from it, so every object type's fields are editable and unknown fields survive: open any of the 84 stages, pan and zoom, select and drag objects, edit fields, save. All 84 stages load and save byte-identical. Still to do: tile painting, the toolbox (adding and deleting objects), links, layers and medal criteria, play-test in place, the Sprite and Font editors, hot reload.
+
 ## 1. What we are porting
 
 Sources surveyed: `../SnailsGame` (920 commits, 2012-2022, the FNA build), `../SnailSrc` (WP7/Win8, MonoGame fork, up to 2013), `../SnailsSteam` (Steam, 2015), `../SnailsiOS` (MonoGame iOS, 2014), `../SnailsXNA` (public GPL release, 2022), `../SnailsRes` (artist masters).

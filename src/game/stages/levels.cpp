@@ -212,7 +212,7 @@ Stage* Levels::load_stage(ThemeType theme, i32 stage_nr) {
   return s ? load_stage(s->stage_id, true) : nullptr;
 }
 
-Stage* Levels::load_stage(StrView stage_id, bool for_gameplay) {
+Stage* Levels::load_stage(StrView stage_id, bool for_gameplay, const Record* source) {
   Stage::loading_context = for_gameplay ? Stage::StageLoadingContext::Gameplay : Stage::StageLoadingContext::StageEditor;
   stage_idx_ = find_stage_index_by_id(stage_id);
   if (stage_idx_ == -1) stage_idx_ = 0;
@@ -227,7 +227,7 @@ Stage* Levels::load_stage(StrView stage_id, bool for_gameplay) {
   }
   unload_current_stage();
   String res = String::format("stages/%s/%s", ls.theme(), ls.stage_id.c_str());
-  const Record* r = services().resources->record(res, CACHE_TEMPORARY);
+  const Record* r = source ? source : services().resources->record(res, CACHE_TEMPORARY);
   if (!r) {
     BRAIN_LOG_ERROR("stage '%s' not found", res.c_str());
     return nullptr;

@@ -320,6 +320,15 @@ void Stage::draw() {
   sprite_batch().end();
 }
 
+void Stage::draw_board_view() {
+  draw_layers(LayerType::Background);
+  begin_stage_batch();
+  if (with_shadows) draw_objects(true, false);
+  draw_objects(false, false);
+  sprite_batch().end();
+  draw_layers(LayerType::Foreground);
+}
+
 void Stage::draw_for_thumbs() {
   camera_.move_to(startup_camera_poi());
   camera_.update_transform();

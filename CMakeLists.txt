@@ -36,6 +36,7 @@ add_subdirectory(apps)
 
 if(SNAILS_BUILD_TOOLS)
   add_subdirectory(tools/snailsc)
+  add_subdirectory(tools/editor)
 endif()
 
 if(SNAILS_BUILD_TESTS)

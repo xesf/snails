@@ -110,6 +110,7 @@ class Stage {
   void handle_events(const BrainGameTime& t);
   void update(const BrainGameTime& t);
   void draw();
+  void draw_board_view();  // the layers and objects without the HUD (the stage editor's view)
   void draw_for_thumbs();
   void unload_content() {}
   MissionStateType check_mission_state(MissionFailedReasonType& reason) const;

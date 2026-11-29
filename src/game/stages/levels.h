@@ -81,7 +81,8 @@ class Levels {
   Stage* stage() const { return stage_; }
   StageSound* stage_sound() const { return current_stage_sound_; }  // StageSound
   Stage* load_stage(ThemeType theme, i32 stage_nr);
-  Stage* load_stage(StrView stage_id, bool for_gameplay = true);
+  // `source`: the stage record to build from instead of the pack's (the editor's edited copy).
+  Stage* load_stage(StrView stage_id, bool for_gameplay = true, const Record* source = nullptr);
   void unload_content();
   ~Levels();
 

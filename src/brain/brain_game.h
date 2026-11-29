@@ -120,6 +120,17 @@ class BrainGame {
   // SnailsGame.SetupRenderViewport and SetupProjectionMatrix.
   virtual void setup_render_viewport();
   void update_input_mode();
+
+ public:
+  // Applies a back-buffer size change now (the viewport and projection), for hosts that do not tick
+  // the game (the editor).
+  void refresh_viewport() {
+    setup_render_viewport();
+    setup_projection_matrix();
+    screen_mode_changed_ = false;
+  }
+
+ protected:
   virtual void setup_projection_matrix();
 
   BrainSettings* settings_ = nullptr;
