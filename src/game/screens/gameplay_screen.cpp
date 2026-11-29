@@ -25,7 +25,7 @@ GameplayScreen::~GameplayScreen() {
   if (instance_ == this) instance_ = nullptr;
 }
 
-Stage* GameplayScreen::current_stage() const { return levels_ ? levels_->stage() : nullptr; }
+Stage* GameplayScreen::current_stage() const { return levels_ && Levels::current() ? levels_->stage() : nullptr; }
 
 void GameplayScreen::initialize(ScreenNavigator* navigator) {
   Screen::initialize(navigator);
@@ -75,7 +75,8 @@ void GameplayScreen::on_draw() {
 }
 
 void GameplayScreen::on_unload() {
-  if (levels_) levels_->unload_content();
+  // Levels::current(), not levels_: at shutdown the game destroys Levels before the navigator unloads.
+  if (Levels* l = Levels::current()) l->unload_content();
 }
 
 void GameplayScreen::game_lost_focus() {
