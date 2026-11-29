@@ -7,7 +7,7 @@ target_link_libraries(snails_game_data PUBLIC brain)
 add_library(snails_game STATIC consts.cpp configuration/game_settings.cpp stages/levels.cpp
             player/player_stats.cpp player/player_profile.cpp player/players_profile_manager.cpp
             player/achievements_game.cpp screens/transitions.cpp screens/intro_screens.cpp snails_game.cpp
-            effects/game_effects.cpp screens/controls/common.cpp
+            effects/game_effects.cpp screens/controls/common.cpp screens/controls/loading_tip.cpp
             screens/controls/screen_bars.cpp screens/snails_screen.cpp
             screens/controls/intro_picture.cpp screens/controls/snails_menu.cpp
             screens/main_menu_screen.cpp screens/options_screen.cpp formater.cpp

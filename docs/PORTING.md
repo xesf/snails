@@ -84,7 +84,7 @@ How BrainEngine and SnailsEngine code is ported. The goal is the same behaviour 
 | StageObjects: lamps, street lamps, candle holders (Lamp, FlameLight) | done |
 | StageObjects: teleports and Crystal | not ported: no stage uses them |
 | Tools: ToolObject, ToolCrate, salt, dynamite, trampoline, vitamin, apple | done |
-| In-game screens: StageStart, Gameplay, InGameOptions, StageCompleted, MissionFailed | done; StageStart's briefing board and loading tip to do |
+| In-game screens: StageStart, Gameplay, InGameOptions, StageCompleted, MissionFailed | done, with the loading tip. Not ported: StageStart's briefing board (every caller turns it off), the Xbox controller help, the rate dialog and the paid-version advert |
 
 ## Patterns for C# features
 

@@ -93,13 +93,29 @@ void StageStartScreen::on_load() {
   background_image = nullptr;
   name = "StageStart";
   set_background_type(ScreenBackgroundType::Leafs);
+  load_hint_message_ = make_ref<UILoadingTip>(this);
+  controls().add(load_hint_message_);
+}
+
+bool StageStartScreen::tip_message_visible() const {
+  return navigator()->global_cache.get_bool(global_cache_keys::SHOW_TIP_ON_LOADING, false) &&
+         UILoadingTip::available_for_current_locale();
+}
+
+void StageStartScreen::show_tip() {
+  if (!tip_message_visible()) return;
+  load_hint_message_->initialize_hint_text();
+  load_hint_message_->set_visible(true);
+  minimum_time_ms_ = load_hint_message_->message_size() * 60.0;
 }
 
 void StageStartScreen::on_start() {
   SnailsScreen::on_start();
   disable_input();
-  load_started_ = false;
+  load_started_ = loaded_ = false;
   frame_drawn_ = false;
+  minimum_time_ms_ = 0;
+  load_hint_message_->set_visible(false);
   if (!Levels::current_level_stage) {  // a direct start: the settings' startup stage
     Levels* levels = Levels::load();
     if (levels) Levels::current_level_stage = levels->get_level_stage(settings().startup_theme, settings().startup_stage_nr);
@@ -112,16 +128,26 @@ void StageStartScreen::on_start() {
 
 void StageStartScreen::on_update(const BrainGameTime& t) {
   SnailsScreen::on_update(t);
+  if (loaded_) {
+    // LoadStageSync slept until the tip had been up for MinimumTime; this waits without blocking.
+    if (services().real_time_ms - load_start_ms_ >= minimum_time_ms_) {
+      loaded_ = false;
+      start_game();
+    }
+    return;
+  }
   if (load_started_) return;
-  if (!frame_drawn_) {  // one update so the leafs are on screen while the stage loads
+  if (!frame_drawn_) {  // one update so the leafs and the tip are on screen while the stage loads
+    show_tip();
     frame_drawn_ = true;
     return;
   }
   load_started_ = true;
-  load_stage();
+  load_start_ms_ = services().real_time_ms;
+  loaded_ = load_stage();
 }
 
-void StageStartScreen::load_stage() {
+bool StageStartScreen::load_stage() {
   if (Cursor* c = services().cursor) c->set_cursor(game_cursors::Busy);
   Levels* levels = Levels::load();
   const LevelStage* ls = Levels::current_level_stage;
@@ -131,7 +157,7 @@ void StageStartScreen::load_stage() {
     BRAIN_LOG_ERROR("StageStart: the stage could not be loaded");
     navigate_to("MainMenu", screen_type_name(ScreenType::ThemeSelection), ScreenTransitions::leafs_closed,
                 ScreenTransitions::leafs_opening);
-    return;
+    return false;
   }
   if (SnailsGame* g = SnailsGame::instance()) {
     if (PlayerProfile* p = g->profiles().current_profile()) {
@@ -142,7 +168,7 @@ void StageStartScreen::load_stage() {
       }
     }
   }
-  start_game();
+  return true;
 }
 
 void StageStartScreen::start_game() {
