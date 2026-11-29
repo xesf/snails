@@ -17,7 +17,7 @@ endif()
 add_library(snails_flags INTERFACE)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
   target_compile_options(snails_flags INTERFACE
-    -Wall -Wextra -Wshadow -Wno-unused-parameter
+    -Wall -Wextra -Wshadow -Wno-unused-parameter -Wno-overloaded-virtual
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
 endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
