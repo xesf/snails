@@ -16,9 +16,11 @@
 #include "gxm_device.h"
 #include "platform.h"
 
-// The packs are read whole into memory (44 MB) and decoded into textures: give newlib a large heap.
+// The packs are read whole into memory (44 MB) and decoded into textures: give newlib a large heap. 256 MB
+// does not fit in a homebrew app's memory budget: the heap block fails to allocate, newlib is left with no
+// heap and the first `new` throws (hardware crash dump, 2026-11-29).
 extern "C" {
-int _newlib_heap_size_user = 256 * 1024 * 1024;
+int _newlib_heap_size_user = 192 * 1024 * 1024;
 }
 
 using namespace brain;
