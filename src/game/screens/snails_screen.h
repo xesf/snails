@@ -1,7 +1,6 @@
 #pragma once
 // Port of SnailsEngine/Screens/SnailsScreen.cs: the base of the game's screens.
-// The pause backgrounds (WithBlurEffect: SnailsBlurTransition / SnailsGrayoutTransition) come with the
-// in-game screens; no screen ported so far turns them on.
+// WithBlurEffect: the pause background of the in-game screens (the grayout variant, see PauseTransition).
 
 #include "consts.h"
 #include "screens/controls/screen_bars.h"
@@ -29,7 +28,12 @@ class SnailsScreen : public UIScreen {
   ScreenBackgroundType background_type() const { return background_type_; }
   void set_background_type(ScreenBackgroundType t);
   void enable_input(bool hide_cursor);
-  void fade_blur_out() {}  // no pause transition yet (see above)
+  void fade_blur_out() {  // FadeBlurOut: TransitionOut
+    if (with_blur_effect) {
+      pause_.fading_out = true;
+      pause_.alpha = 1;
+    }
+  }
 
   Ref<UIInstructionBar> ib_inst_bar_;
   Ref<UIAsync> async_load_;
@@ -46,6 +50,17 @@ class SnailsScreen : public UIScreen {
   void img_rate_on_language_changed(UIControl*) { initialize_rate_icon_for_locale(); }
   void img_rate_on_accept(UIControl*) {}   // SnailsGame.OpenStoreReviewPanel: App Store builds only
   void img_trial_on_accept(UIControl*);
+  // SnailsGrayoutTransition (GrayoutTransition): the stage under a dark veil. Applied in 6 steps of 10 ms,
+  // then OnBlurEffectEnded; TransitionOut fades it, then OnBlurEffectFadeEnded. The shader blur variant
+  // (SnailsBlurTransition) is not ported.
+  struct PauseTransition {
+    bool ended = false, fading_out = false, is_transition_out = false;
+    f32 alpha = 1;
+    f64 time = 0;
+    i32 counter = 0;
+  } pause_;
+  void update_pause_transition(const BrainGameTime& t);
+  void draw_pause_transition();
   ScreenBackgroundType background_type_ = ScreenBackgroundType::None;
   Ref<LeafTransition> leafs_;
   Ref<UIImage> img_trial_, img_rate_;

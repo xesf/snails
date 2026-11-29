@@ -171,21 +171,36 @@ void UIScreen::load() {
   loading_ = false;
 }
 
-Color UIScreen::content_color(StrView name, Color def) const {
-  if (!screen_content_root_) return def;
+const Field* UIScreen::content_field(StrView name) const {
+  if (!screen_content_root_) return nullptr;
   StrView mode = services().brain_settings ? services().brain_settings->presentation_mode.view() : StrView();
-  Color out = def;
+  const Field* out = nullptr;  // <Properties presentationMode=""> first, then the current mode's
   for (int pass = 0; pass < 2; ++pass)
     for (const Record& p : screen_content_root_->children) {
       if (p.name != StrView("Properties") || !p.field("presentationMode")) continue;
       String pm = p.get_string("presentationMode");
-      if ((pass == 0 && pm.empty()) || (pass == 1 && !mode.empty() && pm == mode)) {
-        Color c;
-        if (const Field* f = p.field(name))
-          if (legacy::to_color(f->value, c)) out = c;
-      }
+      if ((pass == 0 && pm.empty()) || (pass == 1 && !mode.empty() && pm == mode))
+        if (const Field* f = p.field(name)) out = f;
     }
   return out;
+}
+
+Color UIScreen::content_color(StrView name, Color def) const {
+  Color c;
+  const Field* f = content_field(name);
+  return f && legacy::to_color(f->value, c) ? c : def;
+}
+
+f32 UIScreen::content_float(StrView name, f32 def) const {
+  f32 v;
+  const Field* f = content_field(name);
+  return f && legacy::to_float(f->value, v) ? v : def;
+}
+
+Vector2 UIScreen::content_vector2(StrView name, Vector2 def) const {
+  Vector2 v;
+  const Field* f = content_field(name);
+  return f && legacy::to_vector2(f->value, v) ? v : def;
 }
 
 void UIScreen::initialize_from_content() {
@@ -865,6 +880,14 @@ void ScreenNavigator::process_action(Action& a, BrainGameTime& t) {
     case ActionType::Close:
       break;
   }
+}
+
+bool ScreenNavigator::is_screen_active_below(const Screen* s) const {
+  for (Screen* a : active_screens_) {
+    if (a == s) return false;
+    if (a->started_) return true;
+  }
+  return false;
 }
 
 void ScreenNavigator::draw() {

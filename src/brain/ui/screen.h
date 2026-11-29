@@ -155,7 +155,10 @@ class UIScreen : public Screen, public UIParent {
   Vector2 from_native_resolution(Vector2 v) const { return Vector2(from_native_resolution_x(v.x), from_native_resolution_y(v.y)); }
 
  protected:
+  const Field* content_field(StrView name) const;  // GetContentPropertyValue
   Color content_color(StrView name, Color def) const;
+  f32 content_float(StrView name, f32 def) const;
+  Vector2 content_vector2(StrView name, Vector2 def) const;
 
  private:
   void check_control_snap();
@@ -364,6 +367,7 @@ class ScreenNavigator {
   bool load_content(ResourceManager& rm);
   void set_screens_data(const ScreensData& d) { screens_data_ = d; }  // what LoadContent reads
   void navigate_to_startup();
+  bool is_screen_active_below(const Screen* s) const;  // a started screen drawn under s (a pop-up's owner)
   void navigate_to(StrView screen);
   void navigate_to(StrView screen, Ref<Transition> close, Ref<Transition> open);
   void navigate_to(StrView group, StrView screen, Ref<Transition> close, Ref<Transition> open);
