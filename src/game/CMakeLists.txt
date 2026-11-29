@@ -2,3 +2,10 @@
 add_library(snails_game_data STATIC data/schemas.cpp)
 target_include_directories(snails_game_data PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(snails_game_data PUBLIC brain)
+
+# The SnailsEngine port (docs/PORTING.md).
+add_library(snails_game STATIC consts.cpp configuration/game_settings.cpp stages/levels.cpp
+            player/player_stats.cpp player/player_profile.cpp player/players_profile_manager.cpp
+            player/achievements_game.cpp)
+target_include_directories(snails_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(snails_game PUBLIC brain)

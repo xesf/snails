@@ -68,3 +68,16 @@ static bool list_rec(const String& root, const String& rel, Array<String>& out) 
 bool dir_list_files(const char* dir, Array<String>& out) { return list_rec(String(dir), String(), out); }
 
 }  // namespace brain
+
+namespace brain {
+
+bool file_rename(const char* from, const char* to) { return rename(from, to) == 0; }
+
+bool file_exists(const char* path) {
+  FILE* f = fopen(path, "rb");
+  if (!f) return false;
+  fclose(f);
+  return true;
+}
+
+}  // namespace brain
