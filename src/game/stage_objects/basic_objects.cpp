@@ -316,11 +316,11 @@ void StageEntrance::init_from_record(const Record& r) {
   snails_to_release_before_king = r.get_int("snailsToReleaseBeforeKing", snails_to_release_before_king);
   initial_release_delay = r.get_int("initialDelay", initial_release_delay);
   snails_to_release_id = r.get_string("snailsToReleaseId", snails_to_release_id);
-  StrView dir = r.get_string("direction", "Clockwise");
+  String dir = r.get_string("direction", "Clockwise");
   release_direction = dir == StrView("CounterClockwise") ? EntranceReleaseDirection::CounterClockwise
                       : dir == StrView("Both")           ? EntranceReleaseDirection::Both
                                                          : EntranceReleaseDirection::Clockwise;
-  StrView st = r.get_string("state", "Idle");
+  String st = r.get_string("state", "Idle");
   state = st == StrView("InitialDelay") ? StageEntranceState::InitialDelay
           : st == StrView("Shaking")    ? StageEntranceState::Shaking
           : st == StrView("Releasing")  ? StageEntranceState::Releasing

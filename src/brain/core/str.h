@@ -6,7 +6,17 @@
 
 namespace brain {
 
-struct StrView {
+// Clang's lifetime analysis (-Wdangling-gsl, on by default) then warns when a StrView outlives the
+// String it views, such as `StrView v = record.get_string("x");`.
+#if defined(__clang__)
+#define BRAIN_GSL_POINTER [[gsl::Pointer(char)]]
+#define BRAIN_GSL_OWNER [[gsl::Owner(char)]]
+#else
+#define BRAIN_GSL_POINTER
+#define BRAIN_GSL_OWNER
+#endif
+
+struct BRAIN_GSL_POINTER StrView {
   const char* ptr = "";
   u32 len = 0;
 
@@ -26,7 +36,7 @@ struct StrView {
   bool equals_nocase(StrView o) const;
 };
 
-class String {
+class BRAIN_GSL_OWNER String {
  public:
   String() = default;
   String(StrView v) { assign(v.ptr, v.len); }

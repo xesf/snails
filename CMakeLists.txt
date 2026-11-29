@@ -20,6 +20,10 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     -Wall -Wextra -Wshadow -Wno-unused-parameter
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
 endif()
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  # A StrView that outlives its String (see core/str.h).
+  target_compile_options(snails_flags INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-Werror=dangling-gsl>)
+endif()
 
 add_subdirectory(src/brain)
 add_subdirectory(src/game)
