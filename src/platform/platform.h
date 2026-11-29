@@ -65,6 +65,7 @@ struct MouseState {
   i32 x = 0, y = 0;   // backbuffer pixels
   bool left = false, right = false, middle = false;
   i32 wheel = 0;      // accumulated, 120 per notch like XNA
+  u32 left_presses = 0, right_presses = 0, middle_presses = 0;  // button-down events seen
 };
 
 struct GamePadState {

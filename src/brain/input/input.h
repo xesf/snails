@@ -78,11 +78,26 @@ enum MouseButton : u8 { MOUSE_LEFT = 1, MOUSE_MIDDLE = 2, MOUSE_RIGHT = 4 };
 class MouseInput {
  public:
   explicit MouseInput(InputSource& src) : src_(src) { current_ = src.mouse(); }
-  void update() { previous_ = current_; current_ = src_.mouse(); }
+  // Samples the source once per tick. A button pressed and released since the last sample (the
+  // platform counted the press but the level is up again) reads as down for this sample, so the
+  // release edge comes on the next one: XNA's level-only Mouse.GetState dropped such clicks.
+  void update() {
+    previous_ = current_;
+    current_ = src_.mouse();
+    latch(current_.left, previous_.left, current_.left_presses, previous_.left_presses);
+    latch(current_.right, previous_.right, current_.right_presses, previous_.right_presses);
+    latch(current_.middle, previous_.middle, current_.middle_presses, previous_.middle_presses);
+  }
   i32 x() const { return (i32)current_.x; }
   i32 y() const { return (i32)current_.y; }
   Vector2 position() const { return Vector2((f32)(i32)current_.x, (f32)(i32)current_.y); }  // XNA: integers
-  Vector2 updated_position() { current_ = src_.mouse(); return position(); }
+  // Mouse.GetState().X/Y mid-tick: only the position, so the buttons stay those of update().
+  Vector2 updated_position() {
+    RawMouse m = src_.mouse();
+    current_.x = m.x;
+    current_.y = m.y;
+    return position();
+  }
   i32 scroll_wheel() const { return current_.wheel; }
   i32 scroll_wheel_transformed() const { return ((current_.wheel - previous_.wheel) / 120) * -1; }
   bool clicked(MouseButton b) const { return was(previous_, b) && !was(current_, b); }  // same as released
@@ -92,6 +107,9 @@ class MouseInput {
   void set_position(i32 x, i32 y) { src_.set_mouse_position(x, y); }
 
  private:
+  static void latch(bool& down, bool was_down, u32 presses, u32 previous_presses) {
+    if (presses != previous_presses && !down && !was_down) down = true;
+  }
   static bool was(const RawMouse& m, MouseButton b) {
     return b == MOUSE_LEFT ? m.left : b == MOUSE_RIGHT ? m.right : m.middle;
   }
@@ -155,7 +173,7 @@ class GamePadInput {
 // Pinch, PinchComplete, Flick, DragComplete), recognised from raw touches.
 class TouchInput {
  public:
-  explicit TouchInput(InputSource& src) : src_(src) {}
+  explicit TouchInput(InputSource& src) : src_(src) { last_presses_ = src.touch().presses; }
   void update(const BrainGameTime& t);
 
   bool can_get_position() const { return state_ != State::Invalid; }
@@ -199,6 +217,7 @@ class TouchInput {
   Vector2 position_, start_, last_pos_, velocity_;
   f64 down_ms_ = 0, since_last_tap_ms_ = 1e9;
   bool dragging_ = false, held_ = false, pinching_ = false, was_active_ = false;
+  u32 last_presses_ = 0;
   u32 drag_kind_ = 0;
   Vector2 flick_delta_, pinch_center_, prev_p1_, prev_p2_;
   f32 pinch_distance_ = 0, pinch_prev_distance_ = 0;

@@ -78,6 +78,14 @@ void TouchInput::update(const BrainGameTime& t) {
   f64 dt = t.elapsed_real().total_ms();
   gestures_ = 0;
   RawTouch raw = src_.touch();
+  // A tap that started and ended since the last sample reads as one sample down at its start, so
+  // the release (and the Tap gesture) comes on the next sample.
+  if (!raw.active && !was_active_ && raw.presses != last_presses_) {
+    raw.active = true;
+    raw.position = raw.press_position;
+    raw.second = false;
+  }
+  last_presses_ = raw.presses;
   previous_state_ = state_ == State::Invalid ? previous_state_ : state_;
   since_last_tap_ms_ += dt;
 

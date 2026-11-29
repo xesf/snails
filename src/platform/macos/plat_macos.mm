@@ -222,11 +222,16 @@ bool poll_events() {
           continue;  // do not forward: avoids the beep for unhandled keys
         }
         case NSEventTypeFlagsChanged: update_modifiers(e.modifierFlags); break;
-        case NSEventTypeLeftMouseDown: g_mouse.left = true; break;
+        case NSEventTypeLeftMouseDown: g_mouse.left = true; g_mouse.left_presses++; break;
         case NSEventTypeLeftMouseUp: g_mouse.left = false; break;
-        case NSEventTypeRightMouseDown: g_mouse.right = true; break;
+        case NSEventTypeRightMouseDown: g_mouse.right = true; g_mouse.right_presses++; break;
         case NSEventTypeRightMouseUp: g_mouse.right = false; break;
-        case NSEventTypeOtherMouseDown: if (e.buttonNumber == 2) g_mouse.middle = true; break;
+        case NSEventTypeOtherMouseDown:
+          if (e.buttonNumber == 2) {
+            g_mouse.middle = true;
+            g_mouse.middle_presses++;
+          }
+          break;
         case NSEventTypeOtherMouseUp: if (e.buttonNumber == 2) g_mouse.middle = false; break;
         case NSEventTypeScrollWheel:
           g_mouse.wheel += (i32)(e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 12.0 : 120.0));

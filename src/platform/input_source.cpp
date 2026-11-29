@@ -23,6 +23,9 @@ RawMouse PlatformInputSource::mouse() {
   r.right = m.right;
   r.middle = m.middle;
   r.wheel = m.wheel;
+  r.left_presses = m.left_presses;
+  r.right_presses = m.right_presses;
+  r.middle_presses = m.middle_presses;
   return r;
 }
 
