@@ -33,6 +33,12 @@ def sky(w, h):
     return img.convert("RGBA")
 
 
+def save(im, name):
+    # The Vita installer rejects anything but 8-bit paletted PNGs here (error 0x8010113D).
+    im.convert("RGB").quantize(256, method=Image.MEDIANCUT, dither=Image.NONE).save(
+        os.path.join(a.out, name), optimize=True)
+
+
 def scaled(im, w=None, h=None):
     if w is None:
         w = round(im.width * h / im.height)
@@ -45,7 +51,7 @@ def scaled(im, w=None, h=None):
 bg = sky(840, 500)
 s = scaled(scene, w=840)
 bg.alpha_composite(s, (0, 500 - s.height))
-bg.convert("RGB").save(os.path.join(a.out, "bg0.png"))
+save(bg, "bg0.png")
 
 # startup.png 280x158: the logo over the hills.
 st = sky(280, 158)
@@ -53,12 +59,12 @@ s = scaled(scene.crop((200, 150, 960, 590)), w=280)
 st.alpha_composite(s, (0, 158 - s.height))
 lg = scaled(logo, w=232)
 st.alpha_composite(lg, ((280 - lg.width) // 2, 6))
-st.convert("RGB").save(os.path.join(a.out, "startup.png"))
+save(st, "startup.png")
 
 # icon0.png 128x128: the snail king on the hill.
 ic = sky(128, 128)
 king = scene.crop((500, 190, 760, 450))  # 260x260 around the crowned snail
 king = scaled(king, w=128)
 ic.alpha_composite(king, (0, 0))
-ic.convert("RGB").save(os.path.join(a.out, "icon0.png"))
+save(ic, "icon0.png")
 print("wrote", ", ".join(sorted(os.listdir(a.out))), "to", a.out)
