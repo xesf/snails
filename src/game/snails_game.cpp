@@ -4,6 +4,8 @@
 #include "localization/language_manager.h"
 #include "resources/resource_manager.h"
 #include "screens/intro_screens.h"
+#include "screens/main_menu_screen.h"
+#include "screens/options_screen.h"
 #include "screens/transitions.h"
 #include "stages/levels.h"
 
@@ -65,6 +67,9 @@ Screen* SnailsGame::create_screen(ScreenNavigator* nav, StrView id) {
   switch (parse_screen_type(id)) {
     case ScreenType::Startup: return new StartupScreen(nav);
     case ScreenType::BrainsLogo: return new BrainsLogoScreen(nav);
+    case ScreenType::MainMenu: return new MainMenuScreen(nav);
+    case ScreenType::Quit: return new QuitGameScreen(nav);
+    case ScreenType::Options: return new OptionsScreen(nav);
     default: return nullptr;  // not ported yet (the navigator logs it)
   }
 }

@@ -71,6 +71,15 @@ class BrainGame {
   void set_active(bool active);
   void set_backbuffer_size(u32 width, u32 height);  // window resized or fullscreen toggled
   void quit() { exiting_ = true; }
+  // ToggleFullScreen / IsFullscreen: the app connects set_fullscreen to the platform.
+  Delegate<void(bool)> set_fullscreen;
+  bool is_full_screen() const { return full_screen_; }
+  void set_full_screen_state(bool v) { full_screen_ = v; }  // what the platform reports
+  void toggle_full_screen() {
+    full_screen_ = !full_screen_;
+    if (set_fullscreen) set_fullscreen(full_screen_);
+    screen_mode_changed_ = true;
+  }
   bool exiting() const { return exiting_; }
   void unload_content();  // UnloadContent()
 
@@ -128,6 +137,7 @@ class BrainGame {
   bool screen_mode_changed_ = false;
   bool exiting_ = false;
   bool active_ = true;
+  bool full_screen_ = false;
   bool initialized_ = false;
 };
 

@@ -238,17 +238,10 @@ void UIScreen::begin_draw(BlendMode blend) {
 
 void UIScreen::end_draw() { sprite_batch().end(); }
 
-static f32 native_w() { return services().brain_settings ? (f32)services().brain_settings->native_screen_width : (f32)services().screen_width; }
-static f32 native_h() { return services().brain_settings ? (f32)services().brain_settings->native_screen_height : (f32)services().screen_height; }
-
-Vector2 UIScreen::native_resolution(Vector2 v) const {
-  return Vector2(v.x * native_w() / (f32)services().screen_width, v.y * native_h() / (f32)services().screen_height);
-}
-Size UIScreen::native_resolution(Size s) const {
-  return Size(s.width * native_w() / (f32)services().screen_width, s.height * native_h() / (f32)services().screen_height);
-}
-f32 UIScreen::from_native_resolution_x(f32 v) const { return v * (f32)services().screen_width / native_w(); }
-f32 UIScreen::from_native_resolution_y(f32 v) const { return v * (f32)services().screen_height / native_h(); }
+Vector2 UIScreen::native_resolution(Vector2 v) const { return Vector2(native_resolution_x(v.x), native_resolution_y(v.y)); }
+Size UIScreen::native_resolution(Size s) const { return Size(native_resolution_x(s.width), native_resolution_y(s.height)); }
+f32 UIScreen::from_native_resolution_x(f32 v) const { return brain::from_native_resolution_x(v); }
+f32 UIScreen::from_native_resolution_y(f32 v) const { return brain::from_native_resolution_y(v); }
 
 void UIScreen::draw() {
   if (background_color != Color::transparent() || background_image) {

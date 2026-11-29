@@ -63,6 +63,11 @@ f32 units_to_pixels_x(f32 v);
 f32 units_to_pixels_y(f32 v);
 f32 pixels_to_units_x(f32 v);
 f32 pixels_to_units_y(f32 v);
+// NativeResolution / FromNativeResolution: between the settings' NativeScreen size and the back buffer.
+f32 native_resolution_x(f32 v);
+f32 native_resolution_y(f32 v);
+f32 from_native_resolution_x(f32 v);
+f32 from_native_resolution_y(f32 v);
 
 class ControlCollection {
  public:
@@ -238,6 +243,9 @@ class UIControl : public RefCounted, public UIParent, public Hideable {
   Size units_to_pixels(Size s) const { return Size(units_to_pixels_x(s.width), units_to_pixels_y(s.height)); }
   Vector2 pixels_to_units(Vector2 v) const { return Vector2(pixels_to_units_x(v.x), pixels_to_units_y(v.y)); }
   Size pixels_to_units(Size s) const { return Size(pixels_to_units_x(s.width), pixels_to_units_y(s.height)); }
+  Vector2 native_resolution(Vector2 v) const { return Vector2(native_resolution_x(v.x), native_resolution_y(v.y)); }
+  Size native_resolution(Size s) const { return Size(native_resolution_x(s.width), native_resolution_y(s.height)); }
+  Vector2 from_native_resolution(Vector2 v) const { return Vector2(from_native_resolution_x(v.x), from_native_resolution_y(v.y)); }
 
  protected:
   enum class EffectContext : u8 { None, Hidding, Showing, Focus };

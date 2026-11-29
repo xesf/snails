@@ -37,10 +37,12 @@ BrainGame* BrainGame::instance_ = nullptr;
 BrainGame::BrainGame() { instance_ = this; }
 
 BrainGame::~BrainGame() {
-  unload_content();
+  // Screens first: their controls still point at sprites and sounds the resource caches own.
   Services& s = services();
   if (s.navigator == navigator_) s.navigator = nullptr;
   delete navigator_;
+  navigator_ = nullptr;
+  unload_content();
   delete achievements_;
   delete line_batch_;
   delete sprite_batch_;
@@ -119,6 +121,7 @@ void BrainGame::tick(TimeSpan elapsed) {
   xna_time_.update(elapsed, total_time_);
   samples_->update(xna_time_);
   music_->update(xna_time_);
+  InputBase::update_devices(xna_time_);  // the input devices were components too
   services().real_time_ms += elapsed.total_ms();
 
   if (accessing_storage_ || exiting_) return;

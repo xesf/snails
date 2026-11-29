@@ -25,7 +25,7 @@ JOBS       ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo
 
 GENERATOR := $(shell command -v ninja >/dev/null 2>&1 && echo "-G Ninja")
 
-.PHONY: all build configure test unit content import verify packs run run-soft compare golden \
+.PHONY: all build configure test unit content import verify packs play shots run run-soft compare golden \
         reference reference-shots release clean distclean help
 
 all: build
@@ -42,6 +42,9 @@ help:
 	@echo "  make packs          assets/src -> $(CONTENT)/*.spk"
 	@echo "  make content        verify + packs"
 	@echo "Run"
+	@echo "  make play           the game in a window (Metal)"
+	@echo "  make shots          the game headless on the software renderer; PNGs in $(BUILD_DIR)/shots"
+	@echo "                      (FRAMES=n, SHOT_EVERY=k, CLICKS='frame,x,y ...')"
 	@echo "  make run            viewer with the Metal renderer"
 	@echo "  make run-soft       viewer with the software renderer"
 	@echo "  make compare        render one frame with both renderers and diff them"
@@ -94,6 +97,18 @@ content: verify packs
 
 $(CONTENT)/core.spk:
 	$(MAKE) packs
+
+GAME       := $(BUILD_DIR)/apps/snails
+FRAMES     ?= 600
+SHOT_EVERY ?= 60
+CLICKS     ?=
+
+play: build $(CONTENT)/core.spk
+	SNAILS_CONTENT=$(CONTENT) $(GAME)
+
+shots: build $(CONTENT)/core.spk
+	SNAILS_CONTENT=$(CONTENT) $(GAME) --headless --frames $(FRAMES) --shot-every $(SHOT_EVERY) \
+		$(foreach c,$(CLICKS),--click $(c)) --out $(BUILD_DIR)/shots
 
 run: build $(CONTENT)/core.spk
 	SNAILS_CONTENT=$(CONTENT) $(VIEWER)

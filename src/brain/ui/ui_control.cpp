@@ -13,6 +13,19 @@ f32 units_to_pixels_y(f32 v) { return v * (f32)services().screen_height / (f32)M
 f32 pixels_to_units_x(f32 v) { return v * (f32)MAX_SCREEN_UNITS / (f32)services().screen_width; }
 f32 pixels_to_units_y(f32 v) { return v * (f32)MAX_SCREEN_UNITS / (f32)services().screen_height; }
 
+static f32 native_w() {
+  const BrainSettings* st = services().brain_settings;
+  return st && st->native_screen_width ? (f32)st->native_screen_width : (f32)services().screen_width;
+}
+static f32 native_h() {
+  const BrainSettings* st = services().brain_settings;
+  return st && st->native_screen_height ? (f32)st->native_screen_height : (f32)services().screen_height;
+}
+f32 native_resolution_x(f32 v) { return v * native_w() / (f32)services().screen_width; }
+f32 native_resolution_y(f32 v) { return v * native_h() / (f32)services().screen_height; }
+f32 from_native_resolution_x(f32 v) { return v * (f32)services().screen_width / native_w(); }
+f32 from_native_resolution_y(f32 v) { return v * (f32)services().screen_height / native_h(); }
+
 // --- ControlCollection ---------------------------------------------------------------------------
 
 void ControlCollection::add(Ref<UIControl> c) {

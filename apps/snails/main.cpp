@@ -134,6 +134,7 @@ int run_window(const ContentLibrary& lib) {
     plat::audio_stop();
     return 1;
   }
+  game.set_fullscreen = Delegate<void(bool)>::from(plat::set_fullscreen);
   FixedTicker ticker;
   f64 last = plat::time_seconds();
   while (plat::poll_events() && !game.exiting()) {
@@ -142,6 +143,7 @@ int run_window(const ContentLibrary& lib) {
     plat::drawable_size(bw, bh);
     game.set_backbuffer_size(bw, bh);
     game.set_active(plat::app_active());
+    game.set_full_screen_state(plat::is_fullscreen());
     src.set_view(services().viewport, (f32)services().screen_width, (f32)services().screen_height);
     u32 n = ticker.advance(now - last);
     last = now;
@@ -153,7 +155,6 @@ int run_window(const ContentLibrary& lib) {
     game.draw();
     dev.end_frame();
   }
-  game.unload_content();
   plat::audio_stop();
   return 0;
 }
