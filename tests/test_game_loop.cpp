@@ -173,3 +173,19 @@ TEST(achievements_are_earned_queued_and_saved) {
   s.render_transform = saved.render_transform;
   s.achievements = saved.achievements;
 }
+
+#include "data/record.h"
+#include "stages/stage_object.h"
+
+TEST(stage_object_flags_add_pipe_separated_numbers) {
+  // DataFileRecord.GetFlagsTypeValue: "1|2|4" is split on '|' and the parts are added. TRAMPOLINE's
+  // "64|131|1024" carries CanCollide (2), without which it never tests the snails.
+  Record r("Object");
+  r.add("staticFlags", FieldValue::str("64|131|1024"));
+  r.add("dynamicFlags", FieldValue::str("1"));
+  snails::StageObject o(snails::StageObjectType::Trampoline);
+  o.init_from_record(r);
+  CHECK(o.static_flags == 64 + 131 + 1024);
+  CHECK(o.can_collide());
+  CHECK(o.dynamic_flags == 1);
+}
