@@ -7,6 +7,7 @@
 //                                  presses the left mouse button at frame F on (X, Y) in 1280 x 720
 //                                  coordinates, for scripted checks; --move F,X,Y only moves it.
 //                                  --stage THEME:N starts that stage (also without --headless).
+//                                  --screen NAME[@GROUP] opens that screen (group MainMenu by default).
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,8 +100,20 @@ bool start_stage(const char* spec) {
   return true;
 }
 
+// --screen NAME[@GROUP]: straight to a screen, for checking it.
+void start_screen(const char* spec) {
+  String name(spec), group("MainMenu");
+  for (u32 i = 0; i < name.size(); ++i)
+    if (name[i] == '@') {
+      group = String(name.view().sub(i + 1));
+      name = String(name.view().sub(0, i));
+      break;
+    }
+  services().navigator->navigate_to(group, name);
+}
+
 int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const char* out_dir, const Array<Click>& clicks,
-                 const char* stage_spec) {
+                 const char* stage_spec, const char* screen_spec) {
   const u32 W = 1280, H = 720;
   SoftDevice dev(W, H);
   ScriptedSource src;
@@ -132,6 +145,7 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
     u32 n = ticker.advance(1.0 / 60);
     for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
     if (f == 0 && stage_spec && !start_stage(stage_spec)) return 1;  // after the startup navigation
+    if (f == 0 && screen_spec) start_screen(screen_spec);
     dev.set_render_target(BACKBUFFER);
     game.draw();
     if ((shot_every > 0 && f % shot_every == 0) || f == frames - 1) {
@@ -142,7 +156,7 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
   return 0;
 }
 
-int run_window(const ContentLibrary& lib, const char* stage_spec) {
+int run_window(const ContentLibrary& lib, const char* stage_spec, const char* screen_spec) {
   GfxDevice& dev = *plat::gfx_device();
   plat::PlatformInputSource src;
   Mixer mixer(48000);
@@ -179,6 +193,10 @@ int run_window(const ContentLibrary& lib, const char* stage_spec) {
       if (!start_stage(stage_spec)) break;
       stage_spec = nullptr;
     }
+    if (screen_spec && n > 0) {
+      start_screen(screen_spec);
+      screen_spec = nullptr;
+    }
     dev.begin_frame();
     dev.set_render_target(BACKBUFFER);
     dev.clear(Color::black(), true, true, 0);  // the bars around the viewport
@@ -198,12 +216,14 @@ int main(int argc, char** argv) {
   const char* out_dir = "build/shots";
   Array<Click> clicks;
   const char* stage_spec = nullptr;
+  const char* screen_spec = nullptr;
   for (int i = 1; i < argc; ++i) {
     if (!strcmp(argv[i], "--headless")) headless = true;
     else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--shot-every") && i + 1 < argc) shot_every = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--out") && i + 1 < argc) out_dir = argv[++i];
     else if (!strcmp(argv[i], "--stage") && i + 1 < argc) stage_spec = argv[++i];
+    else if (!strcmp(argv[i], "--screen") && i + 1 < argc) screen_spec = argv[++i];
     else if (!strcmp(argv[i], "--click") && i + 1 < argc) {
       Click c;
       if (sscanf(argv[++i], "%d,%f,%f", &c.frame, &c.x, &c.y) == 3) clicks.push(c);
@@ -227,7 +247,7 @@ int main(int argc, char** argv) {
     if (!headless) plat::shutdown();
     return 1;
   }
-  int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, stage_spec) : run_window(lib, stage_spec);
+  int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, stage_spec, screen_spec) : run_window(lib, stage_spec, screen_spec);
   if (!headless) plat::shutdown();
   return rc;
 }

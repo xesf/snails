@@ -3,6 +3,7 @@
 #include "core/log.h"
 #include "localization/language_manager.h"
 #include "resources/resource_manager.h"
+#include "screens/credits_screen.h"
 #include "screens/gameplay_screen.h"
 #include "screens/in_game_screens.h"
 #include "screens/intro_screens.h"
@@ -74,6 +75,7 @@ Screen* SnailsGame::create_screen(ScreenNavigator* nav, StrView id) {
     case ScreenType::Quit: return new QuitGameScreen(nav);
     case ScreenType::Options: return new OptionsScreen(nav);
     case ScreenType::ThemeSelection: return new ThemeSelectionScreen(nav);  // HD (LD/LDW used ThemeSelectionLDScreen)
+    case ScreenType::Credits: return new CreditsScreen(nav);
     case ScreenType::StageStart: return new StageStartScreen(nav);
     case ScreenType::Gameplay: return new GameplayScreen(nav);
     case ScreenType::InGameOptions: return new InGameOptionsScreen(nav);
