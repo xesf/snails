@@ -8,6 +8,11 @@
 //                                  coordinates, for scripted checks; --move F,X,Y only moves it.
 //                                  --stage THEME:N starts that stage (also without --headless).
 //                                  --screen NAME[@GROUP] opens that screen (group MainMenu by default).
+//   snails --frames N [--shot-every K] [--out DIR] [--stage THEME:N]
+//                                  the window on the platform's GPU renderer, but stepped like
+//                                  --headless (fixed 1/60 s frames, seed 1) and closed after N frames,
+//                                  writing the same PNGs: diffing them against --headless checks the
+//                                  GPU backend on real game frames.
 //   snails --replay FILE.SGD [--out DIR] [--shot-every K] [--max-minutes M] [--record FILE.SGD]
 //                                  plays an original gameplay recording headless at the original's
 //                                  60 Hz and prints whether the stage was completed and the medal won;
@@ -88,6 +93,10 @@ LanguageCode system_language() {
   return language_manager::default_system_language(plat::preferred_language());
 }
 
+// The boot navigates to the startup screens on its second tick; --stage, --screen and --replay
+// navigate after that, or the boot's navigation would replace theirs.
+constexpr u32 BOOT_NAVIGATION_TICKS = 2;
+
 // --stage THEME:N: straight to that stage, through StageStart and Gameplay as the stage panel does.
 bool start_stage(const char* spec) {
   char theme_name[16] = {};
@@ -140,6 +149,7 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
   if (!game.initialize(p)) return 1;
   dir_create_all(out_dir);
   FixedTicker ticker;
+  u32 ticks = 0;
   for (i32 f = 0; f < frames; ++f) {
     src.m.left = false;
     for (const Click& c : clicks)
@@ -150,8 +160,13 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
       }
     u32 n = ticker.advance(1.0 / 60);
     for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
-    if (f == 0 && stage_spec && !start_stage(stage_spec)) return 1;  // after the startup navigation
-    if (f == 0 && screen_spec) start_screen(screen_spec);
+    ticks += n;
+    if (ticks >= BOOT_NAVIGATION_TICKS) {
+      if (stage_spec && !start_stage(stage_spec)) return 1;
+      stage_spec = nullptr;
+      if (screen_spec) start_screen(screen_spec);
+      screen_spec = nullptr;
+    }
     dev.set_render_target(BACKBUFFER);
     game.draw();
     if ((shot_every > 0 && f % shot_every == 0) || f == frames - 1) {
@@ -208,7 +223,7 @@ int run_replay(const ContentLibrary& lib, const char* file, const char* out_dir,
     u32 n = ticker.advance(1.0 / 60);
     for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
     ticks += n;
-    if (!started && ticks >= 2) {  // after the startup navigation (the boot runs it on the second tick)
+    if (!started && ticks >= BOOT_NAVIGATION_TICKS) {
       started = true;
       Levels* levels = Levels::load();
       if (levels)
@@ -253,7 +268,10 @@ int run_replay(const ContentLibrary& lib, const char* file, const char* out_dir,
   return pass ? 0 : 3;
 }
 
-int run_window(const ContentLibrary& lib, const char* stage_spec, const char* screen_spec) {
+// frames > 0: scripted (fixed step, seed 1, screenshots), for comparing with --headless.
+int run_window(const ContentLibrary& lib, const char* stage_spec, const char* screen_spec, i32 frames, i32 shot_every,
+               const char* out_dir) {
+  const bool scripted = frames > 0;
   GfxDevice& dev = *plat::gfx_device();
   plat::PlatformInputSource src;
   Mixer mixer(48000);
@@ -267,6 +285,11 @@ int run_window(const ContentLibrary& lib, const char* stage_spec, const char* sc
   plat::drawable_size(p.backbuffer_width, p.backbuffer_height);
   p.rand_seed = (i32)((u64)(plat::time_seconds() * 1000) % 1000);  // DateTime.Now.Millisecond
   p.language = system_language();
+  if (scripted) {
+    p.rand_seed = 1;
+    p.language = LanguageCode::en;
+    dir_create_all(out_dir);
+  }
   if (!game.initialize(p)) {
     plat::audio_stop();
     return 1;
@@ -275,7 +298,8 @@ int run_window(const ContentLibrary& lib, const char* stage_spec, const char* sc
 
   FixedTicker ticker;
   f64 last = plat::time_seconds();
-  while (plat::poll_events() && !game.exiting()) {
+  u32 ticks = 0;
+  for (i32 f = 0; plat::poll_events() && !game.exiting() && (!scripted || f < frames); ++f) {
     f64 now = plat::time_seconds();
     u32 bw, bh;
     plat::drawable_size(bw, bh);
@@ -283,15 +307,14 @@ int run_window(const ContentLibrary& lib, const char* stage_spec, const char* sc
     game.set_active(plat::app_active());
     game.set_full_screen_state(plat::is_fullscreen());
     src.set_view(services().viewport, (f32)services().screen_width, (f32)services().screen_height);
-    u32 n = ticker.advance(now - last);
+    u32 n = ticker.advance(scripted ? 1.0 / 60 : now - last);  // scripted: exactly one frame, as --headless
     last = now;
     for (u32 i = 0; i < n; ++i) game.tick(ticker.next_tick_length());
-    if (stage_spec && n > 0) {  // after the startup navigation
-      if (!start_stage(stage_spec)) break;
+    ticks += n;
+    if (ticks >= BOOT_NAVIGATION_TICKS) {
+      if (stage_spec && !start_stage(stage_spec)) break;
       stage_spec = nullptr;
-    }
-    if (screen_spec && n > 0) {
-      start_screen(screen_spec);
+      if (screen_spec) start_screen(screen_spec);
       screen_spec = nullptr;
     }
     dev.begin_frame();
@@ -299,6 +322,14 @@ int run_window(const ContentLibrary& lib, const char* stage_spec, const char* sc
     dev.clear(Color::black(), true, true, 0);  // the bars around the viewport
     dev.set_viewport(services().viewport);
     game.draw();
+    if (scripted && ((shot_every > 0 && f % shot_every == 0) || f == frames - 1)) {
+      Array<u8> px;
+      u32 w = 0, h = 0;
+      if (dev.read_pixels(px, w, h)) {
+        String path = String::format("%s/frame_%05d.png", out_dir, f);
+        if (!write_png(path.c_str(), px.data(), w, h)) BRAIN_LOG_ERROR("could not write %s", path.c_str());
+      }
+    }
     dev.end_frame();
   }
   plat::audio_stop();
@@ -309,7 +340,7 @@ int run_window(const ContentLibrary& lib, const char* stage_spec, const char* sc
 
 int main(int argc, char** argv) {
   bool headless = false;
-  i32 frames = 300, shot_every = 0;
+  i32 frames = 0, shot_every = 0;  // frames: 300 with --headless
   const char* out_dir = "build/shots";
   Array<Click> clicks;
   const char* stage_spec = nullptr;
@@ -340,6 +371,7 @@ int main(int argc, char** argv) {
     }
   }
   if (replay_file) headless = true;
+  if (headless && frames == 0) frames = 300;
   if (!headless) {
     plat::Config cfg;
     cfg.title = "Snails";
@@ -352,7 +384,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (replay_file) return run_replay(lib, replay_file, out_dir, shot_every, max_minutes, record_to);
-  int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, stage_spec, screen_spec) : run_window(lib, stage_spec, screen_spec);
+  int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, stage_spec, screen_spec) : run_window(lib, stage_spec, screen_spec, frames, shot_every, out_dir);
   if (!headless) plat::shutdown();
   return rc;
 }
