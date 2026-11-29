@@ -1,5 +1,7 @@
 #include "stages/stage_object.h"
 
+#include <stdlib.h>
+
 #include "configuration/game_settings.h"
 #include "enum_parse.h"
 #include "resources/resource_manager.h"
@@ -329,12 +331,23 @@ void StageObject::init_from_record(const Record& r) {
   draw_in_foreground = r.get_bool("drawInForeground", draw_in_foreground);
   ignore_path_collisions = r.get_bool("ignorePathCollisions", ignore_path_collisions);
   crate_collision_bb_idx_ = r.get_int("crateCollisionBBIdx", crate_collision_bb_idx_);
-  // FlagsType fields: the flags as names ("CanFall, CanCollide") or a number.
+  // FlagsType fields (DataFileRecord.GetFlagsTypeValue): numbers separated by '|' that are added
+  // ("64|131|1024"), or a number; the port also accepts the flag names ("CanFall, CanCollide").
   auto flags = [&](const char* name, const EnumName* names, u32 n) -> i64 {
     const Field* f = r.field(name);
     if (!f || f->value.type == FieldType::Null) return 0;
-    if (f->value.type == FieldType::Str) return parse_enum(f->value.s, names, n, true, 0);
-    return r.get_long(name, 0);
+    if (f->value.type != FieldType::Str) return r.get_long(name, 0);
+    StrView t = f->value.s.view().trim();
+    if (!t.len || !((t[0] >= '0' && t[0] <= '9') || t[0] == '-' || t[0] == '+')) return parse_enum(t, names, n, true, 0);
+    i64 sum = 0;
+    u32 start = 0;
+    for (u32 i = 0; i <= t.len; ++i) {
+      if (i < t.len && t[i] != '|') continue;
+      String part(t.sub(start, i - start).trim());
+      sum += strtoll(part.c_str(), nullptr, 10);
+      start = i + 1;
+    }
+    return sum;
   };
   i64 sf = flags("staticFlags", STATIC_FLAG_NAMES, sizeof(STATIC_FLAG_NAMES) / sizeof(STATIC_FLAG_NAMES[0]));
   if (sf != 0) static_flags = (u32)sf;
