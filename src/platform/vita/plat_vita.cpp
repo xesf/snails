@@ -95,10 +95,12 @@ void update_touch() {
     g_mouse.y = (i32)g_touch.y;
   }
   g_mouse.left = g_touch.active;
-  // The rear panel is the right mouse button (cancel, camera).
+  // The rear panel could be the right mouse button, but a hand holding the Vita touches it all the time: every
+  // contact read as the mouse being used, which switched the input mode away from the pad (see the log).
+  constexpr bool REAR_PANEL_IS_RIGHT_BUTTON = false;
   SceTouchData rear;
   memset(&rear, 0, sizeof rear);
-  if (sceTouchPeek(SCE_TOUCH_PORT_BACK, &rear, 1) >= 0) {
+  if (REAR_PANEL_IS_RIGHT_BUTTON && sceTouchPeek(SCE_TOUCH_PORT_BACK, &rear, 1) >= 0) {
     bool now = rear.reportNum > 0;
     if (now && !g_rear_was) g_mouse.right_presses++;
     g_mouse.right = now;
@@ -117,7 +119,6 @@ bool init(const Config&) {
   g_time_start = sceKernelGetProcessTimeWide();
   sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
-  sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
   sceTouchGetPanelInfo(SCE_TOUCH_PORT_FRONT, &g_panel);
   SceAppUtilInitParam ip;
   SceAppUtilBootParam bp;
