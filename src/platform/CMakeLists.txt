@@ -7,6 +7,13 @@ if(APPLE)
     "-framework Cocoa" "-framework Metal" "-framework QuartzCore" "-framework GameController"
     "-framework AudioToolbox" "-framework CoreAudio")
   target_include_directories(snails_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/macos)
+elseif(VITA)
+  # vitasdk: GXM, with the shaders compiled at startup by SceShaccCg (libshacccg.suprx).
+  add_library(snails_platform STATIC vita/plat_vita.cpp vita/gxm_device.cpp input_source.cpp)
+  target_link_libraries(snails_platform PUBLIC brain
+    SceGxm_stub SceDisplay_stub SceCtrl_stub SceTouch_stub SceAudio_stub SceAppUtil_stub SceAppMgr_stub
+    SceShaccCg_stub SceSysmodule_stub SceKernelDmacMgr_stub SceCommonDialog_stub pthread)
+  target_include_directories(snails_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/vita)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # X11, GL and ALSA are loaded at runtime (dlopen): only libc, libdl and pthreads are linked.
   add_library(snails_platform STATIC linux/plat_linux.cpp gl/gl_device.cpp input_source.cpp)

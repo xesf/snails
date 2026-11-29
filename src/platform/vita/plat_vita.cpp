@@ -1,0 +1,242 @@
+// PS Vita platform layer (vitasdk): the GXM device, SceCtrl buttons and sticks as an XNA gamepad, the
+// front touch panel, SceAudio output, the save and content directories, time and mutexes.
+
+#include <psp2/apputil.h>
+#include <psp2/audioout.h>
+#include <psp2/ctrl.h>
+#include <psp2/io/stat.h>
+#include <psp2/kernel/processmgr.h>
+#include <psp2/kernel/threadmgr.h>
+#include <psp2/system_param.h>
+#include <psp2/touch.h>
+#include <pthread.h>
+#include <string.h>
+
+#include "core/log.h"
+#include "gxm_device.h"
+#include "platform.h"
+
+// The packs are read whole into memory (44 MB) and decoded into textures: give newlib a large heap.
+extern "C" {
+int _newlib_heap_size_user = 256 * 1024 * 1024;
+}
+
+using namespace brain;
+
+namespace plat {
+
+namespace {
+
+GxmDevice* g_gfx = nullptr;
+KeyboardState g_keyboard = {};
+MouseState g_mouse;
+GamePadState g_pads[4];
+TouchState g_touch;
+SceUInt64 g_time_start = 0;
+SceTouchPanelInfo g_panel;
+
+f32 stick(u8 v) {  // 0..255, centre 128 -> -1..1
+  f32 f = ((f32)v - 127.5f) / 127.5f;
+  return f < -1 ? -1 : f > 1 ? 1 : f;
+}
+
+void update_pad() {
+  SceCtrlData c;
+  memset(&c, 0, sizeof c);
+  if (sceCtrlPeekBufferPositive(0, &c, 1) < 0) return;
+  GamePadState& s = g_pads[0];
+  s.connected = true;
+  s.buttons = 0;
+  struct { u32 vita, xna; } map[] = {
+      {SCE_CTRL_CROSS, buttons::A},          {SCE_CTRL_CIRCLE, buttons::B},
+      {SCE_CTRL_SQUARE, buttons::X},         {SCE_CTRL_TRIANGLE, buttons::Y},
+      {SCE_CTRL_LTRIGGER, buttons::LeftShoulder}, {SCE_CTRL_RTRIGGER, buttons::RightShoulder},
+      {SCE_CTRL_START, buttons::Start},      {SCE_CTRL_SELECT, buttons::Back},
+      {SCE_CTRL_UP, buttons::DPadUp},        {SCE_CTRL_DOWN, buttons::DPadDown},
+      {SCE_CTRL_LEFT, buttons::DPadLeft},    {SCE_CTRL_RIGHT, buttons::DPadRight},
+  };
+  for (auto& m : map)
+    if (c.buttons & m.vita) s.buttons |= m.xna;
+  s.left_x = stick(c.lx);
+  s.left_y = -stick(c.ly);  // XNA: y up
+  s.right_x = stick(c.rx);
+  s.right_y = -stick(c.ry);
+  s.left_trigger = s.right_trigger = 0;  // the Vita has no analogue triggers
+}
+
+void update_touch() {
+  SceTouchData t;
+  memset(&t, 0, sizeof t);
+  if (sceTouchPeek(SCE_TOUCH_PORT_FRONT, &t, 1) < 0) return;
+  // Panel coordinates (1920 x 1088 on the front) -> display pixels (960 x 544).
+  f32 sx = (f32)GxmDevice::DISPLAY_WIDTH / (f32)(g_panel.maxAaX - g_panel.minAaX + 1);
+  f32 sy = (f32)GxmDevice::DISPLAY_HEIGHT / (f32)(g_panel.maxAaY - g_panel.minAaY + 1);
+  bool was = g_touch.active;
+  g_touch.active = t.reportNum > 0;
+  if (g_touch.active) {
+    g_touch.x = (f32)(t.report[0].x - g_panel.minAaX) * sx;
+    g_touch.y = (f32)(t.report[0].y - g_panel.minAaY) * sy;
+    if (!was) {  // a new first finger (counted, so a tap shorter than a frame is not lost)
+      g_touch.presses++;
+      g_touch.press_x = g_touch.x;
+      g_touch.press_y = g_touch.y;
+    }
+  }
+  g_touch.second = t.reportNum > 1;
+  if (g_touch.second) {
+    g_touch.x2 = (f32)(t.report[1].x - g_panel.minAaX) * sx;
+    g_touch.y2 = (f32)(t.report[1].y - g_panel.minAaY) * sy;
+  }
+}
+
+}  // namespace
+
+bool init(const Config&) {
+  g_time_start = sceKernelGetProcessTimeWide();
+  sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+  sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
+  sceTouchGetPanelInfo(SCE_TOUCH_PORT_FRONT, &g_panel);
+  SceAppUtilInitParam ip;
+  SceAppUtilBootParam bp;
+  memset(&ip, 0, sizeof ip);
+  memset(&bp, 0, sizeof bp);
+  sceAppUtilInit(&ip, &bp);
+  g_gfx = new GxmDevice();
+  if (!g_gfx->ok()) {
+    BRAIN_LOG_ERROR("graphics: %s", g_gfx->error());
+    return false;
+  }
+  return true;
+}
+
+void shutdown() {
+  audio_stop();
+  delete g_gfx;
+  g_gfx = nullptr;
+}
+
+const char* settings_platform() { return "PSMobile"; }
+
+bool poll_events() {
+  update_pad();
+  update_touch();
+  return true;  // the system closes the app; there is no quit request to report
+}
+
+void set_fullscreen(bool) {}
+bool is_fullscreen() { return true; }
+bool app_active() { return true; }
+
+f64 time_seconds() { return (f64)(sceKernelGetProcessTimeWide() - g_time_start) * 1e-6; }
+
+GfxDevice* gfx_device() { return g_gfx; }
+
+void drawable_size(u32& w, u32& h) {
+  w = GxmDevice::DISPLAY_WIDTH;
+  h = GxmDevice::DISPLAY_HEIGHT;
+}
+
+const KeyboardState& keyboard() { return g_keyboard; }
+const TouchState& touch() { return g_touch; }
+const MouseState& mouse() { return g_mouse; }
+const GamePadState& gamepad(u32 i) { return g_pads[i < 4 ? i : 0]; }
+void set_mouse_position(i32, i32) {}
+u32 text_input(u32*, u32) { return 0; }
+
+// --- Audio ------------------------------------------------------------------------------------------
+
+namespace {
+constexpr u32 AUDIO_GRAIN = 1024;  // frames per output call
+int g_port = -1;
+pthread_t g_audio_thread;
+volatile bool g_audio_running = false;
+AudioCallback g_audio_cb = nullptr;
+void* g_audio_user = nullptr;
+
+void* audio_thread(void*) {
+  static f32 buf[AUDIO_GRAIN * 2];
+  static i16 out[2][AUDIO_GRAIN * 2];
+  u32 which = 0;
+  while (g_audio_running) {
+    g_audio_cb(buf, AUDIO_GRAIN, g_audio_user);
+    for (u32 i = 0; i < AUDIO_GRAIN * 2; ++i) {
+      f32 v = buf[i] < -1.0f ? -1.0f : buf[i] > 1.0f ? 1.0f : buf[i];
+      out[which][i] = (i16)(v * 32767.0f);
+    }
+    sceAudioOutOutput(g_port, out[which]);  // blocks until the port takes it
+    which ^= 1;
+  }
+  return nullptr;
+}
+}  // namespace
+
+bool audio_start(u32 rate, AudioCallback cb, void* user) {
+  audio_stop();
+  g_port = sceAudioOutOpenPort(SCE_AUDIO_OUT_PORT_TYPE_BGM, AUDIO_GRAIN, rate, SCE_AUDIO_OUT_MODE_STEREO);
+  if (g_port < 0) return false;
+  int vol[2] = {SCE_AUDIO_VOLUME_0DB, SCE_AUDIO_VOLUME_0DB};
+  sceAudioOutSetVolume(g_port, (SceAudioOutChannelFlag)(SCE_AUDIO_VOLUME_FLAG_L_CH | SCE_AUDIO_VOLUME_FLAG_R_CH), vol);
+  g_audio_cb = cb;
+  g_audio_user = user;
+  g_audio_running = true;
+  if (pthread_create(&g_audio_thread, nullptr, audio_thread, nullptr) != 0) {
+    g_audio_running = false;
+    sceAudioOutReleasePort(g_port);
+    g_port = -1;
+    return false;
+  }
+  return true;
+}
+
+void audio_stop() {
+  if (g_port < 0) return;
+  g_audio_running = false;
+  pthread_join(g_audio_thread, nullptr);
+  sceAudioOutReleasePort(g_port);
+  g_port = -1;
+  g_audio_cb = nullptr;
+}
+
+// --- Files and threads -----------------------------------------------------------------------------
+
+const char* user_dir() {
+  static bool made = false;
+  if (!made) {
+    sceIoMkdir("ux0:data/snails", 0777);
+    made = true;
+  }
+  return "ux0:data/snails";
+}
+
+const char* content_dir() { return "app0:content"; }
+
+const char* preferred_language() {
+  int lang = SCE_SYSTEM_PARAM_LANG_ENGLISH_US;
+  sceAppUtilSystemParamGetInt(SCE_SYSTEM_PARAM_ID_LANG, &lang);
+  switch (lang) {
+    case SCE_SYSTEM_PARAM_LANG_PORTUGUESE_PT:
+    case SCE_SYSTEM_PARAM_LANG_PORTUGUESE_BR: return "pt";
+    case SCE_SYSTEM_PARAM_LANG_FRENCH: return "fr";
+    case SCE_SYSTEM_PARAM_LANG_ITALIAN: return "it";
+    case SCE_SYSTEM_PARAM_LANG_SPANISH: return "es";
+    case SCE_SYSTEM_PARAM_LANG_GERMAN: return "de";
+    default: return "en";
+  }
+}
+
+struct Mutex {
+  pthread_mutex_t m;
+};
+Mutex* mutex_create() {
+  Mutex* m = new Mutex;
+  pthread_mutex_init(&m->m, nullptr);
+  return m;
+}
+void mutex_destroy(Mutex* m) {
+  pthread_mutex_destroy(&m->m);
+  delete m;
+}
+void mutex_lock(Mutex* m) { pthread_mutex_lock(&m->m); }
+void mutex_unlock(Mutex* m) { pthread_mutex_unlock(&m->m); }
+
+}  // namespace plat
