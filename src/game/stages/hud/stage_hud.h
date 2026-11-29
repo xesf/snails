@@ -227,6 +227,7 @@ class ToolsMenu {
   bool allow_add_tool_quantity(ToolObjectType type, i32 quantity);
   i32 total_tools() const;
   i32 unused_tools_count() const { return total_tools(); }
+  ToolObject* any_tool_shortcut_key_pressed();  // Steam: a tool hotkey also starts the stage
 
  private:
   void controller_events();

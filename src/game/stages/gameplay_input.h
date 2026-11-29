@@ -20,7 +20,7 @@ enum : u64 {
   ToolTimedBox = 0x10000000, PanMapStarted = 0x20000000, PanMapEnded = 0x40000000, CloseTutorial = 0x80000000,
   ToolTriggerBox = 0x100000000ull, LoadCustomStage = 0x200000000ull, RestartStage = 0x400000000ull,
   PinchMapStarted = 0x1000000000ull, PinchMapEnded = 0x2000000000ull, CloseUpMap = 0x4000000000ull,
-  ActionPressed = 0x8000000000ull, StageStart = 0x10000000000ull,
+  ActionPressed = 0x8000000000ull, StageStart = 0x10000000000ull, Close = 0x20000000000ull,  // Close: Steam
 };
 }  // namespace gameplay_buttons
 u64 parse_gameplay_button(StrView name);  // Enum.Parse(GamePlayButtons, name, ignoreCase: true); None if unknown

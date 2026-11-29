@@ -104,7 +104,10 @@ void StageCursor::controller_events(const BrainGameTime& t) {
         }
         break;  // nothing else once a pan starts
       }
-      if (in->stage_start_selected() && st.state == Stage::StageState::Startup && hud.stage_area.contains(sp)) st.startup_ended();
+      // The Steam release: a tool hotkey also starts the stage.
+      if (st.state == Stage::StageState::Startup && hud.stage_area.contains(sp) &&
+          (in->stage_start_selected() || hud.tools_menu.any_tool_shortcut_key_pressed()))
+        st.startup_ended();
       if (in->tool_up_clicked() && hud.tools_menu.has_tools_to_select()) hud.tools_menu.decrement_selection();
       if (in->tool_down_clicked() && hud.tools_menu.has_tools_to_select()) hud.tools_menu.increment_selection();
       if (in->action_pressed() && hud.tools_menu.is_over(sp)) {

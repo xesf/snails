@@ -444,6 +444,16 @@ void ToolsMenu::controller_events() {
     }
 }
 
+ToolObject* ToolsMenu::any_tool_shortcut_key_pressed() {
+  if (!settings().with_tool_selection_shortcut_keys) return nullptr;
+  for (ToolObject* t : tools_)
+    if (t->is_selectable() && t->is_tool_shortcut_pressed()) {
+      controller_events();
+      return t;
+    }
+  return nullptr;
+}
+
 void ToolsMenu::load_content() {
   const Record* root = rm().record("screens/gameplay", CACHE_TEMPORARY);
   const Record* settings_rec = nullptr;

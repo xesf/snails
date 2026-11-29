@@ -21,7 +21,7 @@ u64 parse_gameplay_button(StrView name) {
       {"CloseTutorial", b::CloseTutorial}, {"ToolTriggerBox", b::ToolTriggerBox},
       {"LoadCustomStage", b::LoadCustomStage}, {"RestartStage", b::RestartStage},
       {"PinchMapStarted", b::PinchMapStarted}, {"PinchMapEnded", b::PinchMapEnded}, {"CloseUpMap", b::CloseUpMap},
-      {"ActionPressed", b::ActionPressed}, {"StageStart", b::StageStart},
+      {"ActionPressed", b::ActionPressed}, {"StageStart", b::StageStart}, {"Close", b::Close},
   };
   for (const auto& e : names)
     if (strlen(e.n) == name.len && strncasecmp(e.n, name.ptr, name.len) == 0) return e.v;
@@ -85,7 +85,7 @@ void GameplayInput::update(const BrainGameTime& t) {
     if (k->key_down(kk::Down) || k->key_down('S')) game_buttons |= b::CameraDown;
     if (k->key_down(kk::Left) || k->key_down('A')) game_buttons |= b::CameraLeft;
     if (k->key_down(kk::Right) || k->key_down('D')) game_buttons |= b::CameraRight;
-    if (k->key_down(kk::Escape)) game_buttons |= b::Pause;
+    if (k->key_down(kk::Escape)) game_buttons |= b::Pause | b::Close;
     if (k->key_down(kk::Back)) game_buttons |= b::RestartStage;
   }
   if (TouchInput* tc = touch()) {  // the same behaviour as the mouse
