@@ -49,6 +49,11 @@ namespace {
 
 void audio_callback(f32* out, u32 frames, void* user) { ((Mixer*)user)->mix(out, frames); }
 
+struct PadPress {  // --pad FRAME,HEXBUTTONS: held for 3 frames
+  i32 frame;
+  u32 buttons;
+};
+
 struct Click {
   i32 frame;
   f32 x, y;
@@ -60,7 +65,8 @@ struct ScriptedSource : InputSource {
   RawMouse m;
   RawMouse mouse() override { return m; }
   RawKeyboard keyboard() override { return RawKeyboard(); }
-  RawGamePad gamepad(i32) override { return RawGamePad(); }
+  RawGamePad pad;  // --pad: pad 0 is connected, with the scripted buttons
+  RawGamePad gamepad(i32 i) override { return i == 0 ? pad : RawGamePad(); }
   RawTouch touch() override { return RawTouch(); }
   void set_mouse_position(i32 x, i32 y) override { m.x = (f32)x; m.y = (f32)y; }
   void set_vibration(i32, f32, f32) override {}
@@ -135,6 +141,7 @@ bool g_extend_view = true;                     // --letterbox turns it off
 const char* g_settings_platform = nullptr;     // --platform (headless): another platform's settings
 
 int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const char* out_dir, const Array<Click>& clicks,
+                 const Array<PadPress>& pads,
                  const char* stage_spec, const char* screen_spec) {
   const u32 W = g_headless_w, H = g_headless_h;
   SoftDevice dev(W, H);
@@ -161,6 +168,10 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
   u32 ticks = 0;
   for (i32 f = 0; f < frames; ++f) {
     src.m.left = false;
+    src.pad.connected = true;
+    src.pad.buttons = 0;
+    for (const PadPress& pp : pads)
+      if (f >= pp.frame && f < pp.frame + 3) src.pad.buttons |= pp.buttons;
     for (const Click& c : clicks)
       if (c.frame == f) {
         src.m.x = c.x;
@@ -363,6 +374,7 @@ int main(int argc, char** argv) {
   i32 frames = 0, shot_every = 0;  // frames: 300 with --headless
   const char* out_dir = "build/shots";
   Array<Click> clicks;
+  Array<PadPress> pads;
   const char* stage_spec = nullptr;
   const char* screen_spec = nullptr;
   const char* replay_file = nullptr;
@@ -381,7 +393,14 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%ux%u", &g_headless_w, &g_headless_h);
     else if (!strcmp(argv[i], "--letterbox")) g_extend_view = false;
     else if (!strcmp(argv[i], "--platform") && i + 1 < argc) g_settings_platform = argv[++i];
-    else if (!strcmp(argv[i], "--click") && i + 1 < argc) {
+    else if (!strcmp(argv[i], "--pad") && i + 1 < argc) {
+      PadPress pp = {};
+      unsigned b = 0;
+      if (sscanf(argv[++i], "%d,%x", &pp.frame, &b) == 2) {
+        pp.buttons = b;
+        pads.push(pp);
+      }
+    } else if (!strcmp(argv[i], "--click") && i + 1 < argc) {
       Click c;
       if (sscanf(argv[++i], "%d,%f,%f", &c.frame, &c.x, &c.y) == 3) clicks.push(c);
     } else if (!strcmp(argv[i], "--move") && i + 1 < argc) {
@@ -410,7 +429,7 @@ int main(int argc, char** argv) {
   }
   BRAIN_LOG_INFO("content loaded from %s", plat::content_dir());
   if (replay_file) return run_replay(lib, replay_file, out_dir, shot_every, max_minutes, record_to);
-  int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, stage_spec, screen_spec) : run_window(lib, stage_spec, screen_spec, frames, shot_every, out_dir);
+  int rc = headless ? run_headless(lib, frames, shot_every, out_dir, clicks, pads, stage_spec, screen_spec) : run_window(lib, stage_spec, screen_spec, frames, shot_every, out_dir);
   if (!headless) plat::shutdown();
   return rc;
 }

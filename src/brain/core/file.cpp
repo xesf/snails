@@ -1,6 +1,9 @@
 #include "core/file.h"
 
 #include <stdio.h>
+#ifdef __vita__
+#include <psp2/io/fcntl.h>
+#endif
 
 #if defined(_WIN32)
 #error "file.cpp: Windows support arrives with the Windows platform layer (phase 8)"
@@ -12,6 +15,27 @@
 
 namespace brain {
 
+#ifdef __vita__
+// stdio reads in small blocks, which is very slow on the Vita (21 s for 44 MB of packs): read the file in 1 MB
+// requests straight from the kernel.
+bool file_read(const char* path, Array<u8>& out) {
+  SceUID fd = sceIoOpen(path, SCE_O_RDONLY, 0);
+  if (fd < 0) return false;
+  SceOff n = sceIoLseek(fd, 0, SCE_SEEK_END);
+  sceIoLseek(fd, 0, SCE_SEEK_SET);
+  if (n < 0) { sceIoClose(fd); return false; }
+  out.resize((u32)n);
+  u32 done = 0;
+  while (done < (u32)n) {
+    u32 want = (u32)n - done < (1u << 20) ? (u32)n - done : (1u << 20);
+    int got = sceIoRead(fd, out.data() + done, want);
+    if (got <= 0) break;
+    done += (u32)got;
+  }
+  sceIoClose(fd);
+  return done == (u32)n;
+}
+#else
 bool file_read(const char* path, Array<u8>& out) {
   FILE* f = fopen(path, "rb");
   if (!f) return false;
@@ -24,6 +48,7 @@ bool file_read(const char* path, Array<u8>& out) {
   fclose(f);
   return ok;
 }
+#endif
 
 bool file_write_atomic(const char* path, const void* data, u32 size) {
   String tmp = String::format("%s.tmp", path);

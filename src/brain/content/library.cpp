@@ -16,8 +16,12 @@ bool ContentLibrary::load_pack(const char* dir, const char* name, String* error)
   p->name = name;
   String path = String::format("%s/%s.spk", dir, name);
   String err;
+  BRAIN_LOG_INFO("pack %s: reading", name);
   if (!file_read(path.c_str(), p->bytes)) err = "cannot read";
-  else if (!p->reader.open(p->bytes.data(), p->bytes.size(), &err)) {}
+  else {
+    BRAIN_LOG_INFO("pack %s: %u bytes read, checking", name, p->bytes.size());
+    if (!p->reader.open(p->bytes.data(), p->bytes.size(), &err)) {}
+  }
   if (!err.empty()) {
     if (error) *error = String::format("%s: %s", path.c_str(), err.c_str());
     delete p;
