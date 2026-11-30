@@ -269,10 +269,11 @@ void InputBase::update(const BrainGameTime& t) {
     TouchInput& tc = *touch_;
     prev_motion_pointer_down_ = motion_pointer_down_;
     flick_delta = Vector2();
-    motion_position = Vector2();
     if (tc.can_get_position()) {
       motion_position = tc.touch_position();
       if (motion_position != Vector2()) actions |= CursorMotion;
+    } else if (!services().settings.use_gamepad || services().settings.use_mouse) {
+      motion_position = Vector2();  // (in pad mode the stick's motion stays)
     }
     if (tc.was_pressed() || tc.has_moved()) {
       motion_pointer_down_ = true;

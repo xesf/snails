@@ -45,7 +45,9 @@ void StageCursor::controller_events(const BrainGameTime& t) {
   if (!in) return;
   StageHUD& hud = st.hud();
   Vector2 pos;
-  if (settings().use_mouse || settings().use_touch) {
+  // The last device used decides (live switching): with a pad and a touch screen both present, use_touch alone
+  // must not shut the pad out.
+  if (!settings().gamepad_mode() && (settings().use_mouse || settings().use_touch)) {
     set_screen_position(in->motion_position);
     pos = screen_position();
   } else if (settings().use_gamepad) {

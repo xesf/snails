@@ -92,10 +92,11 @@ void GameplayInput::update(const BrainGameTime& t) {
     if (k->key_down(kk::Back)) game_buttons |= b::RestartStage;
   }
   if (TouchInput* tc = touch()) {  // the same behaviour as the mouse
-    motion_position = Vector2();
     if (tc->can_get_position()) {
       motion_position = tc->touch_position();
       if (motion_position != Vector2()) game_buttons |= b::CursorMotion;
+    } else if (!settings().gamepad_mode()) {
+      motion_position = Vector2();  // (in pad mode the stick's motion stays)
     }
     if (tc->is_tapping()) game_buttons |= b::ActionClicked | b::ActionReleased | b::StageStart;
     if (tc->is_double_tapping()) game_buttons |= b::CloseUpMap;

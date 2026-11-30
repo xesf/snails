@@ -90,6 +90,8 @@ class UIHowToPlayWindow : public UISnailsWindow {
   void set_use_close_hot_key(bool v) { close_button()->set_use_hot_key(v); }
   void hide_topic() { topic_control_->hide(); }
   void close();
+  // For the Vita manual (snails --howto): the pages are captured without the "?" and close icons.
+  static bool capture_mode;
 
  private:
   void on_screen_start_handler(UIControl*);

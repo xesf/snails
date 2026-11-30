@@ -190,6 +190,7 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
       if (g_howto && ticks >= 600) {  // once the boot screens are up
         if (Tutorial* t = Tutorial::instance()) {
           for (TutorialTopic* topic : t->topics()) topic->always_unlocked_in_help = true;
+          UIHowToPlayWindow::capture_mode = true;
           HowToPlayScreen::pop_up(t->topics(), false);
         }
         g_howto = false;

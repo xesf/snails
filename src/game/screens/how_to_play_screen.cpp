@@ -291,9 +291,12 @@ void UIHowToPlayWindow::on_dismiss_begin_handler(UIControl*) {
   close();
 }
 
+bool UIHowToPlayWindow::capture_mode = false;
+
 void UIHowToPlayWindow::on_show_handler(UIControl*) {
   if (!topics_.empty()) show_topic(0);
-  close_button()->set_visible(settings().use_button_icons);
+  close_button()->set_visible(settings().use_button_icons && !capture_mode);
+  info_sign_img_->set_visible(!capture_mode);
 }
 
 void UIHowToPlayWindow::show_topic(i32 idx) {
