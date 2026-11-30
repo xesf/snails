@@ -39,6 +39,8 @@
 #include "stages/levels.h"
 #include "stages/gameplay_recorder.h"
 #include "stages/stage.h"
+#include "screens/how_to_play_screen.h"
+#include "tutorials/tutorial.h"
 #include "consts.h"
 #include "ui/screen.h"
 
@@ -136,6 +138,7 @@ void start_screen(const char* spec) {
   services().navigator->navigate_to(group, name);
 }
 
+bool g_howto = false;                          // --howto: the How to Play pages, all unlocked (the Vita manual)
 u32 g_headless_w = 1280, g_headless_h = 720;  // --size
 bool g_extend_view = true;                     // --letterbox turns it off
 const char* g_settings_platform = nullptr;     // --platform (headless): another platform's settings
@@ -184,6 +187,13 @@ int run_headless(const ContentLibrary& lib, i32 frames, i32 shot_every, const ch
     if (ticks >= BOOT_NAVIGATION_TICKS) {
       if (stage_spec && !start_stage(stage_spec)) return 1;
       stage_spec = nullptr;
+      if (g_howto && ticks >= 600) {  // once the boot screens are up
+        if (Tutorial* t = Tutorial::instance()) {
+          for (TutorialTopic* topic : t->topics()) topic->always_unlocked_in_help = true;
+          HowToPlayScreen::pop_up(t->topics(), false);
+        }
+        g_howto = false;
+      }
       if (screen_spec) start_screen(screen_spec);
       screen_spec = nullptr;
     }
@@ -392,6 +402,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--max-minutes") && i + 1 < argc) max_minutes = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%ux%u", &g_headless_w, &g_headless_h);
     else if (!strcmp(argv[i], "--letterbox")) g_extend_view = false;
+    else if (!strcmp(argv[i], "--howto")) g_howto = true;
     else if (!strcmp(argv[i], "--platform") && i + 1 < argc) g_settings_platform = argv[++i];
     else if (!strcmp(argv[i], "--pad") && i + 1 < argc) {
       PadPress pp = {};

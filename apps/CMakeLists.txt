@@ -26,12 +26,20 @@ if(VITA)
   if(EXISTS "${SNAILS_VITA_LIVEAREA}/icon0.png")
     list(APPEND VPK_FILES
          FILE ${SNAILS_VITA_LIVEAREA}/icon0.png sce_sys/icon0.png
+         FILE ${SNAILS_VITA_LIVEAREA}/pic0.png sce_sys/pic0.png
          FILE ${SNAILS_VITA_LIVEAREA}/bg0.png sce_sys/livearea/contents/bg0.png
          FILE ${SNAILS_VITA_LIVEAREA}/startup.png sce_sys/livearea/contents/startup.png
          FILE ${CMAKE_CURRENT_SOURCE_DIR}/vita/template.xml sce_sys/livearea/contents/template.xml)
   else()
     message(STATUS "no LiveArea art in ${SNAILS_VITA_LIVEAREA}: run tools/scripts/make_vita_livearea.py")
   endif()
+  # The manual (LiveArea's Manual button), from the How to Play pages: tools/scripts/make_vita_manual.py.
+  set(SNAILS_VITA_MANUAL "${CMAKE_SOURCE_DIR}/build/manual" CACHE PATH "001.png... for the .vpk's manual")
+  file(GLOB SNAILS_MANUAL_PAGES "${SNAILS_VITA_MANUAL}/*.png")
+  foreach(page ${SNAILS_MANUAL_PAGES})
+    get_filename_component(name ${page} NAME)
+    list(APPEND VPK_FILES FILE ${page} sce_sys/manual/${name})
+  endforeach()
   vita_create_self(eboot.bin snails UNSAFE)
   vita_create_vpk(snails.vpk SNAI00001 eboot.bin VERSION 01.00 NAME "Snails" ${VPK_FILES})
 endif()

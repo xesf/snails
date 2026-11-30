@@ -53,6 +53,12 @@ s = scaled(scene, w=840)
 bg.alpha_composite(s, (0, 500 - s.height))
 save(bg, "bg0.png")
 
+# pic0.png 960x544: the picture behind the game's entry on the home screen.
+pic = sky(960, 544)
+s = scaled(scene, w=960)
+pic.alpha_composite(s, (0, 544 - s.height))
+save(pic, "pic0.png")
+
 # startup.png 280x158: the logo over the hills.
 st = sky(280, 158)
 s = scaled(scene.crop((200, 150, 960, 590)), w=280)
