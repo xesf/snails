@@ -30,3 +30,13 @@ if(SNAILS_BUILD_TOOLS AND EXISTS "${SNAILS_ORIGINAL_CONTENT}/images/stage-object
            COMMAND snailsc xnb-compare "${SNAILS_ORIGINAL_CONTENT}/images/stage-objects.xnb"
                    "${PROJECT_SOURCE_DIR}/assets/legacy/images/stage-objects.png")
 endif()
+
+# Bot-made replays (tools/scripts/replay_bot.py): each must play to the end and pass at its medal.
+# Needs the private assets in assets/src.
+if(TARGET snails AND EXISTS "${PROJECT_SOURCE_DIR}/assets/src")
+  file(GLOB SNAILS_BOT_REPLAYS "${CMAKE_CURRENT_SOURCE_DIR}/replays/bot/*.SGD")
+  foreach(replay ${SNAILS_BOT_REPLAYS})
+    get_filename_component(replay_name ${replay} NAME_WE)
+    add_test(NAME replay_${replay_name} COMMAND snails --replay "${replay}" WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+  endforeach()
+endif()
