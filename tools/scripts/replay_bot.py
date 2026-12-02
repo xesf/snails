@@ -46,6 +46,7 @@ class Stage:
                 self.cells.append((c, r))
                 if any(solid(c + dc, r + dr) for dc in (-1, 0, 1) for dr in (-1, 0, 1)):
                     self.near.append((c, r))
+        self.cell_set = set(self.cells)
         self.tools = [(TOOL_NAMES[t["id"]], t["quantity"]) for t in d["tools"] if t["id"] in TOOL_NAMES]
         self.medals = d["medals"]
         self.time_limit = d["medals"]["bronze"]["timeNeededMs"] or 150000  # no medal after the bronze time
@@ -136,6 +137,30 @@ def mutate(stage, actions, rng, horizon, trace=()):
     return acts
 
 
+def sweep(stage, actions, trace, rng, n):
+    """Systematic additions: every usable tool at cells around trace anchors (deaths, the last positions, evenly
+    spaced samples), a few lead times each. Shuffled, so a generation takes the next n of them."""
+    left = {name: q for name, q in stage.tools}
+    for _, tool, _, _ in actions:
+        left[tool] -= 1
+    usable = [t for t, q in left.items() if q > 0]
+    if not usable or not trace:
+        return []
+    anchors = [p for p in trace if p[3]] + trace[-12:] + trace[::max(1, len(trace) // 12)]
+    out = set()
+    for t, x, y, _ in anchors:
+        for tool in usable:
+            for dc in (-2, -1, 0, 1, 2):
+                for dr in (-1, 0, 1, 2):
+                    c, r = x // stage.tile + dc, y // stage.tile + dr
+                    if 0 <= c < stage.cols and 0 <= r < stage.rows and (c, r) in stage.cell_set:
+                        for lead in (500, 1500, 3000):
+                            out.add((max(300, t - lead), tool, c, r))
+    out = list(out)
+    rng.shuffle(out)
+    return [list(actions) + [a] for a in out[:n]]
+
+
 def write_script(stage, acts, path):
     with open(path, "w") as f:
         for ms, tool, c, r in sorted(acts):
@@ -167,7 +192,8 @@ def solve(stage, target, budget, out, jobs, rng, pool):
         if saved >= target or time.time() - t0 >= budget:
             break
         gen += 1
-        cands = [mutate(stage, best_acts, rng, horizon, best["trace"] if best else ()) for _ in range(jobs)]
+        cands = sweep(stage, best_acts, best["trace"], rng, jobs) if best and gen % 2 else []
+        cands += [mutate(stage, best_acts, rng, horizon, best["trace"] if best else ()) for _ in range(jobs - len(cands))]
         futs = [pool.submit(run, stage, c, out, "g%d" % i) for i, c in enumerate(cands)]
         for c, f in zip(cands, futs):
             res = f.result()
