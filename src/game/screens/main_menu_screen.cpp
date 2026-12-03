@@ -186,7 +186,10 @@ void MainMenuScreen::on_update(const BrainGameTime& t) {
       mnu_main_->show();
       break;
     case State::MainMenu:
-      if (in.time_idle_ms() > TIME_IDLE_SHOW_INTRO_PIC) {
+      // On a console (no Quit item, Back does not quit) Back returns to the intro picture, as the idle timer does.
+      if ((in.time_idle_ms() > TIME_IDLE_SHOW_INTRO_PIC) ||
+          (!settings().back_quits_game && !settings().show_quit_options && accept_controller_input_ && mnu_main_->visible() &&
+           in.has(InputBase::Back))) {
         intro_picture_->fade_out_background();
         mnu_main_->hide();
         in.reset_time_idle();

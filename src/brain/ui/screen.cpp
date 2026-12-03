@@ -307,7 +307,25 @@ void UIScreen::check_control_snap() {
       set_focus_control(c);
       tmr_cursor_snap_->enabled = true;
       snap_input_time_elapsed_ = false;
+    } else if (static u32 logged = 0; logged < 12) {
+      ++logged;  // (a held d-pad repeats every frame)
+      // No control in that direction: say what was there, so a control the pad cannot reach can be explained.
+      Vector2 cur = services().cursor ? services().cursor->position : Vector2();
+      BRAIN_LOG_INFO("snap: nothing %s of (%d,%d), focus '%s'", dir.x > 0 ? "right" : dir.x < 0 ? "left" : dir.y > 0 ? "up" : "down",
+                     (i32)cur.x, (i32)cur.y, focus_control_ ? focus_control_->name.c_str() : "none");
+      log_snap_candidates(controls_, 0);
     }
+  }
+}
+
+void UIScreen::log_snap_candidates(ControlCollection& controls, i32 depth) {
+  for (Ref<UIControl>& c : controls.snapshot()) {
+    if (c->visible() && c->accept_controller_input() && !c->any_child_allows_focus()) {
+      Vector2 p = c->center_in_pixels();
+      BRAIN_LOG_INFO("snap:   '%s' at (%d,%d) can_focus=%d stop=%d%s", c->name.c_str(), (i32)p.x, (i32)p.y, c->can_focus() ? 1 : 0,
+                     c->cursor_stop ? 1 : 0, c.get() == focus_control_ ? " (focused)" : "");
+    }
+    if (depth < 6) log_snap_candidates(c->controls(), depth + 1);
   }
 }
 

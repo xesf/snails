@@ -162,6 +162,7 @@ class UIScreen : public Screen, public UIParent {
 
  private:
   void check_control_snap();
+  void log_snap_candidates(ControlCollection& controls, i32 depth);
   UIControl* find_control_to_snap(Vector2 dir);
   UIControl* find_control_to_snap(Vector2 position, ControlCollection& controls, Vector2 dir, f32& near_distance);
   UIControl* get_focus_control(UIParent* control);
