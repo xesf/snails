@@ -8,9 +8,13 @@
 # The game assets are private and not GPL. Set up once, in Settings > Secrets and variables > Actions:
 #   variable ASSETS_REPO   owner/name of the private assets repository (it holds a src/ folder = assets/src)
 #   secret   ASSETS_TOKEN  a token that can read that repository
-# Every job fetches the assets and builds the packs itself, and nothing derived from them is uploaded as a workflow
-# artifact: artifacts of a public repository can be downloaded by anyone. The release stays a draft until you publish
-# it, and publishing a release with the packs inside distributes the assets: check that you may before you do.
+# Every package is ready to play: it contains the compiled content packs (the binary form of the assets), so players
+# download one file. The source assets (assets/src) never leave the private repository, and nothing derived from them is
+# uploaded as a workflow artifact: artifacts of a public repository can be downloaded by anyone.
+#
+# The release is a draft. Publish it by hand, or let the workflow do it: run it by hand with "publish" ticked, or set the
+# variable AUTO_PUBLISH to true to publish every tag release. Publishing distributes the packs, so only do it once you
+# are sure you may.
 name: Release
 
 on:
@@ -21,6 +25,10 @@ on:
       tag:
         description: Release tag (created on the selected branch if it does not exist)
         required: true
+      publish:
+        description: Publish the release when every package is attached
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -126,3 +134,12 @@ jobs:
           mkdir -p dist
           cp build-vita/apps/snails.vpk "dist/snails-$TAG-vita.vpk"
           gh release upload "$TAG" "dist/snails-$TAG-vita.vpk" --clobber
+
+  publish:
+    name: Publish
+    needs: [macos, linux, vita]
+    if: ${{ github.event.inputs.publish == 'true' || (github.event_name == 'push' && vars.AUTO_PUBLISH == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the release
+        run: gh release edit "$TAG" --draft=false --repo "${{ github.repository }}"

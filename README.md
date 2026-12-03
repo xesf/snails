@@ -65,7 +65,9 @@ Set up once in the repository settings:
 - variable `ASSETS_REPO`: the private repository with the assets, as `owner/name`. It holds a `src/` folder, the same as `assets/src`.
 - secret `ASSETS_TOKEN`: a token that can read that repository.
 
-Each job fetches the assets and builds the packs itself, and uploads nothing as a workflow artifact, because artifacts of a public repository can be downloaded by anyone. The release stays a draft until you publish it. Publishing a release that contains the packs distributes the assets, so check that you may before you do.
+Every package is ready to play: it contains the compiled content packs, so players download one file. The source assets never leave the private repository, and the workflow uploads nothing as a workflow artifact, because artifacts of a public repository can be downloaded by anyone.
+
+The release is a draft. Publish it by hand, or run the workflow by hand with "publish" ticked, or set the variable `AUTO_PUBLISH` to `true` to publish every tag release. Publishing distributes the packs, so only do it once you are sure you may.
 
 ## Tools
 
