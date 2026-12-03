@@ -1,0 +1,44 @@
+name: Build the content packs
+description: >
+  Fetches the private game assets and builds build/content/*.spk with snailsc. The assets are not GPL: this runs inside
+  the job that needs them, and nothing derived from them is uploaded as a workflow artifact (artifacts of a public
+  repository can be downloaded by anyone). Only the draft release receives files.
+inputs:
+  assets-repo:
+    description: Private repository with the source assets, as owner/name. It holds a src/ folder (the repo's assets/src).
+    required: true
+  assets-token:
+    description: A token that can read that repository.
+    required: true
+  assets-ref:
+    description: Branch, tag or commit of the assets repository.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Fetch the assets
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ inputs.assets-repo }}
+        token: ${{ inputs.assets-token }}
+        ref: ${{ inputs.assets-ref }}
+        path: assets-private
+    - name: Place them
+      shell: bash
+      run: |
+        test -d assets-private/src || { echo "the assets repository has no src/ folder"; exit 1; }
+        rm -rf assets/src
+        mkdir -p assets
+        mv assets-private/src assets/src
+        rm -rf assets-private
+    - name: Build snailsc
+      shell: bash
+      run: |
+        cmake -S . -B build-tools -DCMAKE_BUILD_TYPE=Release -DSNAILS_BUILD_TESTS=OFF
+        cmake --build build-tools --target snailsc --parallel
+    - name: Verify and build the packs
+      shell: bash
+      run: |
+        build-tools/tools/snailsc/snailsc verify assets/src
+        build-tools/tools/snailsc/snailsc build assets/src build/content
+        ls -la build/content

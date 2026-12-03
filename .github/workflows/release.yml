@@ -1,0 +1,128 @@
+# Builds the game for every platform that has a port and attaches the packages to a DRAFT release.
+#
+#   git tag v1.0.0 && git push origin v1.0.0     (or run the workflow by hand with a tag name)
+#
+# Platforms: macOS (universal app), Linux x86_64 (also the Steam Deck), PS Vita (.vpk).
+# Not yet ported, so not built: Windows, iOS, Android (docs/PLAN.md, phase 8). Add a job here when each lands.
+#
+# The game assets are private and not GPL. Set up once, in Settings > Secrets and variables > Actions:
+#   variable ASSETS_REPO   owner/name of the private assets repository (it holds a src/ folder = assets/src)
+#   secret   ASSETS_TOKEN  a token that can read that repository
+# Every job fetches the assets and builds the packs itself, and nothing derived from them is uploaded as a workflow
+# artifact: artifacts of a public repository can be downloaded by anyone. The release stays a draft until you publish
+# it, and publishing a release with the packs inside distributes the assets: check that you may before you do.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (created on the selected branch if it does not exist)
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the draft if there is none
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --title "Snails $TAG" --generate-notes --target "${{ github.sha }}"
+          fi
+
+  macos:
+    name: macOS
+    needs: draft
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/packs
+        with:
+          assets-repo: ${{ vars.ASSETS_REPO }}
+          assets-token: ${{ secrets.ASSETS_TOKEN }}
+      - name: Build, universal for Apple silicon and Intel
+        run: |
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+                -DSNAILS_BUILD_TOOLS=OFF -DSNAILS_BUILD_TESTS=OFF
+          cmake --build build-release --target snails
+      - name: Package Snails.app
+        run: tools/scripts/package_macos.sh build-release/apps/snails build/content "${TAG#v}" "dist/snails-$TAG-macos.zip"
+      - name: Upload to the draft release
+        run: gh release upload "$TAG" "dist/snails-$TAG-macos.zip" --clobber
+
+  linux:
+    name: Linux and Steam Deck
+    needs: draft
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build xvfb libx11-6 libgl1 libgl1-mesa-dri libasound2
+      - uses: ./.github/actions/packs
+        with:
+          assets-repo: ${{ vars.ASSETS_REPO }}
+          assets-token: ${{ secrets.ASSETS_TOKEN }}
+      - name: Build
+        run: |
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+          cmake --build build-release
+      - name: Test (unit, content and replay tests)
+        run: xvfb-run -a ctest --test-dir build-release --output-on-failure
+      - name: Package
+        run: |
+          d="dist/snails-$TAG-linux-x86_64"
+          mkdir -p "$d/content"
+          cp build-release/apps/snails "$d/snails"
+          cp build/content/*.spk "$d/content/"
+          printf '#!/bin/sh\ncd "$(dirname "$0")" && exec ./snails "$@"\n' > "$d/snails.sh"
+          chmod +x "$d/snails.sh" "$d/snails"
+          tar -C dist -czf "dist/snails-$TAG-linux-x86_64.tar.gz" "snails-$TAG-linux-x86_64"
+      - name: Upload to the draft release
+        run: gh release upload "$TAG" "dist/snails-$TAG-linux-x86_64.tar.gz" --clobber
+
+  vita:
+    name: PS Vita
+    needs: draft
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+          pip install pillow
+      - uses: ./.github/actions/packs
+        with:
+          assets-repo: ${{ vars.ASSETS_REPO }}
+          assets-token: ${{ secrets.ASSETS_TOKEN }}
+      - name: Host build, for the manual pages
+        run: |
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DSNAILS_BUILD_TOOLS=OFF -DSNAILS_BUILD_TESTS=OFF
+          cmake --build build-release --target snails
+      - name: LiveArea art and manual
+        run: |
+          python3 tools/scripts/make_vita_livearea.py
+          python3 tools/scripts/make_vita_manual.py
+      - name: Build the .vpk
+        run: docker run --rm -v "$PWD":/src -w /src vitasdk/vitasdk tools/linux/build_vita.sh
+      - name: Upload to the draft release
+        run: |
+          mkdir -p dist
+          cp build-vita/apps/snails.vpk "dist/snails-$TAG-vita.vpk"
+          gh release upload "$TAG" "dist/snails-$TAG-vita.vpk" --clobber

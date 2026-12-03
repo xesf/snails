@@ -57,6 +57,16 @@ Vita controls:
 - **Rear panel:** slide a finger to move the cursor, tap to click.
 - The game follows the last device you used.
 
+## Releases
+
+`.github/workflows/release.yml` builds the macOS app (universal), the Linux and Steam Deck tarball and the Vita `.vpk`, and attaches them to a draft release. Push a tag such as `v1.0.0`, or run the workflow by hand with a tag name. Windows, iOS and Android are not built yet because they are not ported.
+
+Set up once in the repository settings:
+- variable `ASSETS_REPO`: the private repository with the assets, as `owner/name`. It holds a `src/` folder, the same as `assets/src`.
+- secret `ASSETS_TOKEN`: a token that can read that repository.
+
+Each job fetches the assets and builds the packs itself, and uploads nothing as a workflow artifact, because artifacts of a public repository can be downloaded by anyone. The release stays a draft until you publish it. Publishing a release that contains the packs distributes the assets, so check that you may before you do.
+
 ## Tools
 
 - **`snailsc`** compiles the content: it imports the legacy files, verifies them and builds the `.spk` packs.
