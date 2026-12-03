@@ -6,7 +6,9 @@
 // 9.1.0), so the game starts on a system without it. The window is per-monitor DPI aware: sizes are in physical pixels.
 
 #define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #include <windowsx.h>
 
@@ -46,6 +48,11 @@ u32 g_high_surrogate = 0;
 int g_buttons_down = 0;
 WINDOWPLACEMENT g_windowed_placement = {};
 LONG_PTR g_windowed_style = 0;
+
+// Older SDK headers only declare these for later Windows versions; the values are part of the stable ABI.
+#ifndef AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+#define AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM 0x80000000
+#endif
 
 constexpr const wchar_t* WINDOW_CLASS = L"SnailsWindow";
 

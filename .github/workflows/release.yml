@@ -53,15 +53,15 @@ jobs:
   macos:
     name: macOS
     needs: draft
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build, universal for Apple silicon and Intel
         run: |
-          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release \
                 -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
                 -DSNAILS_BUILD_TOOLS=OFF -DSNAILS_BUILD_TESTS=OFF
-          cmake --build build-release --target snails
+          cmake --build build-release --target snails --parallel
       - name: Package Snails.app
         run: tools/scripts/package_macos.sh build-release/apps/snails content "${TAG#v}" "dist/snails-$TAG-macos.zip"
       - name: Upload to the draft release

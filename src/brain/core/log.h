@@ -8,7 +8,7 @@ enum class LogLevel { Debug, Info, Warn, Error };
 void log_set_level(LogLevel level);
 void log_write(LogLevel level, const char* fmt, ...)
 #if defined(__GNUC__)
-    __attribute__((format(printf, 2, 3)))
+    __attribute__((format(SNAILS_PRINTF, 2, 3)))
 #endif
     ;
 

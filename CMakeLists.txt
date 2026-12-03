@@ -29,6 +29,12 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   target_compile_options(snails_flags INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-Werror=dangling-gsl>)
 endif()
 
+if(WIN32)
+  # Windows 7 is the oldest target: older mingw headers default to XP and leave out the Vista and Windows 7 calls
+  # the platform layer uses. ANSI stdio gives printf the C99 conversions (%lld, %llu) that the old msvcrt lacks.
+  add_compile_definitions(_WIN32_WINNT=0x0601 WINVER=0x0601 __USE_MINGW_ANSI_STDIO=1)
+endif()
+
 add_subdirectory(src/brain)
 add_subdirectory(src/game)
 add_subdirectory(src/platform)

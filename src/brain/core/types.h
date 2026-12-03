@@ -1,4 +1,12 @@
 #pragma once
+
+// The printf format-check archetype: with MinGW, plain "printf" means Microsoft's rules, which reject %lld; the port
+// builds with ANSI stdio there (__USE_MINGW_ANSI_STDIO), which is "gnu_printf".
+#if defined(__MINGW32__)
+#define SNAILS_PRINTF gnu_printf
+#else
+#define SNAILS_PRINTF printf
+#endif
 // Basic types and helpers shared by all engine code.
 
 #include <stddef.h>

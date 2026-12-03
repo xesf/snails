@@ -67,14 +67,14 @@ class BRAIN_GSL_OWNER String {
   void push(char c) { append(&c, 1); }
   void appendf(const char* fmt, ...)
 #if defined(__GNUC__)
-      __attribute__((format(printf, 2, 3)))
+      __attribute__((format(SNAILS_PRINTF, 2, 3)))
 #endif
       ;
   void clear() { len_ = 0; if (data_) data_[0] = 0; }
 
   static String format(const char* fmt, ...)
 #if defined(__GNUC__)
-      __attribute__((format(printf, 1, 2)))
+      __attribute__((format(SNAILS_PRINTF, 1, 2)))
 #endif
       ;
 

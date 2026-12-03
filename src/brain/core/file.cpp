@@ -8,7 +8,9 @@
 #if defined(_WIN32)
 // Paths are UTF-8 everywhere in the port; Windows needs them as UTF-16 for any file name outside the ANSI code page.
 #define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #else
 #include <dirent.h>
