@@ -1,5 +1,7 @@
 # Asset provenance
 
+The compiled packs and the Vita art that the game and the releases use are committed in `content/`. They are binary and are the form the game ships in; the sources below are not in the repository. `make dist-content` rebuilds `content/` from a checkout that has them.
+
 The asset files are private (not GPL) and are not in this repository. This page records where each part of `assets/legacy` comes from, so the asset repository can be rebuilt from the original repositories.
 
 | Content | Source | Why |

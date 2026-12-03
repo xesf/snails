@@ -40,23 +40,24 @@ The game plays at HD with an extended view, on a fixed 120 Hz tick. Achievements
 
 For the plan, status and decisions, read [docs/PLAN.md](docs/PLAN.md).
 
-## The game assets are not included
+## The game assets
 
-The assets are not GPL and are not in this repository. `assets/src`, `assets/legacy` and the legacy replays are git-ignored and must never be pushed to a public remote. You need your own copy of the original content to run the game. [docs/ASSETS.md](docs/ASSETS.md) records where each file comes from.
+The game's source assets (images, sounds and data files) are not GPL and are not in this repository. `assets/src`, `assets/legacy` and the legacy replays are git-ignored and must never be pushed to a public remote. [docs/ASSETS.md](docs/ASSETS.md) records where each file comes from.
 
-The code builds and its unit tests run without the assets. Running the game, building the packs and the content tests need them.
+What is in the repository is the compiled form that the game reads: the content packs in `content/*.spk`, and the Vita's LiveArea art and manual in `content/vita`. With them, you can build and run the game without any source assets. Only changing the content needs the sources: `make dist-content` rebuilds the packs and the Vita art from a checkout that has `assets/src`.
 
 ## Build and run
 
 You need CMake 3.20 or later and a C++17 compiler. Ninja is optional. On macOS, the Xcode command line tools provide the system frameworks.
 
 ```sh
-make            # configure and build (Debug, in build/)
-make test       # unit tests, plus content and replay tests when the assets exist
-make content    # verify assets/src and build the packs (build/content/*.spk)
-make play       # the game in a window
-make shots      # the game headless on the software renderer, PNG frames in build/shots
-make help       # every target
+make               # configure and build (Debug, in build/)
+make test          # unit tests and the bot replays; the content tests too when assets/src exists
+make play          # the game in a window, on the packs in content/
+make shots         # the game headless on the software renderer, PNG frames in build/shots
+make content       # needs assets/src: verify it and build the packs in build/content
+make dist-content  # needs assets/src: refresh the committed packs and Vita art in content/
+make help          # every target
 ```
 
 Without Make:
@@ -83,11 +84,10 @@ This writes `build-windows/apps/snails.exe`, one self-contained program (add `GU
 ### PS Vita
 
 ```sh
-make content
 docker run --rm -v "$PWD":/src -w /src vitasdk/vitasdk tools/linux/build_vita.sh
 ```
 
-This writes `build-vita/apps/snails.vpk`. Copy it to the Vita and install it with VitaShell. The game writes a log to `ux0:data/snails/log.txt`. The LiveArea art and the manual are generated from the game images by `tools/scripts/make_vita_livearea.py` and `tools/scripts/make_vita_manual.py`, into `build/` (not committed).
+This writes `build-vita/apps/snails.vpk`, with the packs, the LiveArea art and the manual from `content/`. Copy it to the Vita and install it with VitaShell. The game writes a log to `ux0:data/snails/log.txt`. The art and the manual are made from the game images by `tools/scripts/make_vita_livearea.py` and `tools/scripts/make_vita_manual.py`, which `make dist-content` runs.
 
 Vita controls:
 - **Pad:** the d-pad and left stick move the selection in menus and the cursor in stages. The right stick scrolls panels. Circle goes back.
@@ -99,13 +99,9 @@ Vita controls:
 
 `.github/workflows/release.yml` builds the macOS app (universal), the Linux and Steam Deck tarball, the Windows zip and the Vita `.vpk`, and attaches them to a draft release. Push a tag such as `v1.0.0`, or run the workflow by hand with a tag name. iOS and Android are not built yet because they are not ported.
 
-Set up once in the repository settings:
-- variable `ASSETS_REPO`: the private repository with the assets, as `owner/name`. It holds a `src/` folder, the same as `assets/src`.
-- secret `ASSETS_TOKEN`: a token that can read that repository.
+The workflow needs no secret and no other repository. Every package is ready to play, because it contains the compiled packs from `content/`. The source assets are not involved.
 
-Every package is ready to play: it contains the compiled content packs, so players download one file. The source assets never leave the private repository, and the workflow uploads nothing as a workflow artifact, because artifacts of a public repository can be downloaded by anyone.
-
-The release is a draft. Publish it by hand, or run the workflow by hand with "publish" ticked, or set the variable `AUTO_PUBLISH` to `true` to publish every tag release. Publishing distributes the packs, so only do it once you are sure you may.
+The release is a draft. Publish it by hand, or run the workflow by hand with "publish" ticked, or set the variable `AUTO_PUBLISH` to `true` to publish every tag release.
 
 ## Tools
 

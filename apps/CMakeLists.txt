@@ -21,18 +21,19 @@ if(WIN32)
 endif()
 
 if(VITA)
-  # eboot.bin and snails.vpk, with the content packs inside (app0:content). Build the packs first:
-  # make content (they are not part of the repository).
+  # eboot.bin and snails.vpk, with the content packs inside (app0:content). The packs and the LiveArea art are the
+  # compiled, shipped files committed in content/ (the source assets are not in this repository; `make dist-content`
+  # refreshes them from a private checkout).
   include("${VITASDK}/share/vita.cmake" REQUIRED)
-  set(SNAILS_VITA_CONTENT "${CMAKE_SOURCE_DIR}/build/content" CACHE PATH "content packs for the .vpk")
+  set(SNAILS_VITA_CONTENT "${CMAKE_SOURCE_DIR}/content" CACHE PATH "content packs for the .vpk")
   file(GLOB SNAILS_PACKS "${SNAILS_VITA_CONTENT}/*.spk")
   set(VPK_FILES)
   foreach(pack ${SNAILS_PACKS})
     get_filename_component(name ${pack} NAME)
     list(APPEND VPK_FILES FILE ${pack} content/${name})
   endforeach()
-  # LiveArea art, made from the game's images by tools/scripts/make_vita_livearea.py (not committed).
-  set(SNAILS_VITA_LIVEAREA "${CMAKE_SOURCE_DIR}/build/livearea" CACHE PATH "icon0, bg0 and startup PNGs for the .vpk")
+  # LiveArea art, made from the game's images by tools/scripts/make_vita_livearea.py (the result is committed).
+  set(SNAILS_VITA_LIVEAREA "${CMAKE_SOURCE_DIR}/content/vita/livearea" CACHE PATH "icon0, bg0 and startup PNGs for the .vpk")
   if(EXISTS "${SNAILS_VITA_LIVEAREA}/icon0.png")
     list(APPEND VPK_FILES
          FILE ${SNAILS_VITA_LIVEAREA}/icon0.png sce_sys/icon0.png
@@ -44,7 +45,7 @@ if(VITA)
     message(STATUS "no LiveArea art in ${SNAILS_VITA_LIVEAREA}: run tools/scripts/make_vita_livearea.py")
   endif()
   # The manual (LiveArea's Manual button), from the How to Play pages: tools/scripts/make_vita_manual.py.
-  set(SNAILS_VITA_MANUAL "${CMAKE_SOURCE_DIR}/build/manual" CACHE PATH "001.png... for the .vpk's manual")
+  set(SNAILS_VITA_MANUAL "${CMAKE_SOURCE_DIR}/content/vita/manual" CACHE PATH "001.png... for the .vpk's manual")
   file(GLOB SNAILS_MANUAL_PAGES "${SNAILS_VITA_MANUAL}/*.png")
   foreach(page ${SNAILS_MANUAL_PAGES})
     get_filename_component(name ${page} NAME)

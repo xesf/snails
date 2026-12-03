@@ -18,14 +18,17 @@ REF_DIR    := $(BUILD_DIR)/reference
 REF_SHOTS  ?= 60,180,300
 LEGACY     := assets/legacy
 SRC        := assets/src
-CONTENT    := $(BUILD_DIR)/content
+# PACKS: where `make packs` writes (needs assets/src). CONTENT: the packs the game runs on: those, if built, else the
+# compiled packs committed in content/.
+PACKS      := $(BUILD_DIR)/content
+CONTENT    := $(if $(wildcard $(PACKS)/core.spk),$(PACKS),content)
 SNAILSC    := $(BUILD_DIR)/tools/snailsc/snailsc
 VIEWER     := $(BUILD_DIR)/apps/snails-viewer
 JOBS       ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
 
 GENERATOR := $(shell command -v ninja >/dev/null 2>&1 && echo "-G Ninja")
 
-.PHONY: all build configure test unit content import verify packs play shots run run-soft compare golden \
+.PHONY: all build configure test unit content dist-content import verify packs play shots run run-soft compare golden \
         reference reference-shots release clean distclean help
 
 all: build
@@ -39,8 +42,9 @@ help:
 	@echo "Content"
 	@echo "  make import         one-time: assets/legacy -> assets/src (refuses if assets/src exists; FORCE=1)"
 	@echo "  make verify         integrity checks on assets/src"
-	@echo "  make packs          assets/src -> $(CONTENT)/*.spk"
+	@echo "  make packs          assets/src -> $(PACKS)/*.spk"
 	@echo "  make content        verify + packs"
+	@echo "  make dist-content   rebuild the committed packs and Vita art in content/ (needs assets/src)"
 	@echo "Run"
 	@echo "  make play           the game in a window (Metal)"
 	@echo "  make shots          the game headless on the software renderer; PNGs in $(BUILD_DIR)/shots"
@@ -89,14 +93,21 @@ verify: build
 	$(SNAILSC) verify $(SRC)
 
 packs: build
-	$(SNAILSC) build $(SRC) $(CONTENT)
+	$(SNAILSC) build $(SRC) $(PACKS)
 
 content: verify packs
+
+# The compiled packs and the Vita's art are committed in content/ (the releases are built from them). Refresh them
+# after the assets change, from a checkout that has assets/src.
+dist-content: build verify
+	$(SNAILSC) build $(SRC) content
+	python3 tools/scripts/make_vita_livearea.py --out content/vita/livearea
+	SNAILS_CONTENT=content python3 tools/scripts/make_vita_manual.py --snails $(GAME) --out content/vita/manual
 
 # --- Run -----------------------------------------------------------------------------------------
 
 $(CONTENT)/core.spk:
-	$(MAKE) packs
+	$(MAKE) packs  # only when neither build/content nor content/ has packs
 
 GAME       := $(BUILD_DIR)/apps/snails
 FRAMES     ?= 600
@@ -135,7 +146,7 @@ reference-shots:
 
 clean:
 	@if [ -f $(BUILD_DIR)/CMakeCache.txt ]; then cmake --build $(BUILD_DIR) --target clean; fi
-	rm -rf $(CONTENT) $(BUILD_DIR)/compare $(BUILD_DIR)/import-test $(BUILD_DIR)/packs-test
+	rm -rf $(PACKS) $(BUILD_DIR)/compare $(BUILD_DIR)/import-test $(BUILD_DIR)/packs-test
 
 distclean:
 	rm -rf $(BUILD_DIR)

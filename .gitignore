@@ -4,8 +4,9 @@
 compile_commands.json
 .cache/
 
-# Game assets are not GPL (see docs/PLAN.md 5.4). They live in a private asset repo,
-# never in a public remote. Remove these lines only in the private asset repository.
+# The game's SOURCE assets are not GPL (see docs/PLAN.md 5.4). They live in a private asset repo, never in a public
+# remote. Remove these lines only in the private asset repository. The compiled packs the game reads (content/*.spk)
+# and the Vita's shipped art (content/vita) are committed on purpose.
 /assets/legacy/
 /assets/legacy-editor/
 /assets/src/

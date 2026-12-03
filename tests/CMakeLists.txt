@@ -31,12 +31,13 @@ if(SNAILS_BUILD_TOOLS AND EXISTS "${SNAILS_ORIGINAL_CONTENT}/images/stage-object
                    "${PROJECT_SOURCE_DIR}/assets/legacy/images/stage-objects.png")
 endif()
 
-# Bot-made replays (tools/scripts/replay_bot.py): each must play to the end and pass at its medal.
-# Needs the private assets in assets/src.
-if(TARGET snails AND EXISTS "${PROJECT_SOURCE_DIR}/assets/src")
+# Bot-made replays (tools/scripts/replay_bot.py): each must play to the end and pass at its medal. They run on the
+# compiled packs committed in content/, so they need no source assets.
+if(TARGET snails AND EXISTS "${PROJECT_SOURCE_DIR}/content/core.spk")
   file(GLOB SNAILS_BOT_REPLAYS "${CMAKE_CURRENT_SOURCE_DIR}/replays/bot/*.SGD")
   foreach(replay ${SNAILS_BOT_REPLAYS})
     get_filename_component(replay_name ${replay} NAME_WE)
     add_test(NAME replay_${replay_name} COMMAND snails --replay "${replay}" WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(replay_${replay_name} PROPERTIES ENVIRONMENT "SNAILS_CONTENT=${PROJECT_SOURCE_DIR}/content")
   endforeach()
 endif()
