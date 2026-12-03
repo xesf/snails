@@ -103,4 +103,6 @@ The goal is a recorded solution for every one of the 84 stages at gold, silver a
 
 ## License
 
-The original game's source was published under the GPL, and this port derives from it. This repository has no `LICENSE` file yet. The game assets are not GPL.
+The source code is licensed under the [GNU General Public License, version 2](LICENSE), the same as the original game's public source release, which this port derives from.
+
+The licence covers the source code only. The game assets (art, sprites, textures, audio and the data files) are not open source and may not be redistributed; they are not in this repository.
