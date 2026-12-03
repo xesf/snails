@@ -290,6 +290,8 @@ class InputBase {
   bool has(u32 a) const { return (actions & a) == a; }
   bool none() const { return actions == 0; }
   Vector2 prev_motion_position, motion_position, auxiliary_motion_position, flick_delta;
+  // A finger is on the touch screen this frame (motion_position is then its position; in pad mode it is the stick).
+  bool touch_positioned = false;
   f64 time_idle_ms() const { return time_idle_ms_; }
   bool is_motion_pointer_down() const { return motion_pointer_down_; }
   bool was_motion_pointer_down() const { return prev_motion_pointer_down_; }

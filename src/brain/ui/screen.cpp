@@ -439,8 +439,9 @@ void Cursor::update(const BrainGameTime&) {
   if (!st || !nav) return;
   // With a pad and a touch screen together (Vita, Steam Deck), a touch panel without a finger reads as (0, 0): that
   // must not pull the cursor, which the pad moves by snapping to controls.
+  // In pad mode motion_position is the stick when no finger is down, so only a real touch moves the cursor.
   Vector2 touch = nav->input().motion_position;
-  if (st->use_touch && !(st->gamepad_mode() && touch == Vector2())) position = touch;
+  if (st->use_touch && !(st->gamepad_mode() && !nav->input().touch_positioned)) position = touch;
   if (st->use_mouse) {
     Screen* active = nav->active_screen();
     UIScreen* s = active ? active->as_ui_screen() : nullptr;

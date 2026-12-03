@@ -269,6 +269,7 @@ void InputBase::update(const BrainGameTime& t) {
     TouchInput& tc = *touch_;
     prev_motion_pointer_down_ = motion_pointer_down_;
     flick_delta = Vector2();
+    touch_positioned = tc.can_get_position();
     if (tc.can_get_position()) {
       motion_position = tc.touch_position();
       if (motion_position != Vector2()) actions |= CursorMotion;
