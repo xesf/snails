@@ -1,0 +1,82 @@
+# Snails
+
+A native C++ port of Snails, a puzzle game about guiding snails to the exit with tools. The original is C# on XNA. This port has no third-party dependencies: no SDL, no STL containers, no exceptions or RTTI in the runtime.
+
+| Platform | Status |
+|---|---|
+| macOS | Runs (Metal renderer, Cocoa window, GameController, CoreAudio). |
+| PS Vita | Runs on hardware (GXM renderer, pad, touch, rear trackpad). Being tested. |
+| Steam Deck and Linux | Builds and passes tests in Docker (X11, OpenGL 3.3, evdev, ALSA). Not yet run on a Deck. |
+| Windows, iOS, Android | Not started. |
+
+The game plays at HD with an extended view, on a fixed 120 Hz tick. Achievements stay local: there is no Steam SDK. The port keeps the original's quirks and marks them in the code with `// As in the original: ...`.
+
+For the plan, status and decisions, read [docs/PLAN.md](docs/PLAN.md).
+
+## The game assets are not included
+
+The assets are not GPL and are not in this repository. `assets/src`, `assets/legacy` and the legacy replays are git-ignored and must never be pushed to a public remote. You need your own copy of the original content to run the game. [docs/ASSETS.md](docs/ASSETS.md) records where each file comes from.
+
+The code builds and its unit tests run without the assets. Running the game, building the packs and the content tests need them.
+
+## Build and run
+
+You need CMake 3.20 or later and a C++17 compiler. Ninja is optional. On macOS, the Xcode command line tools provide the system frameworks.
+
+```sh
+make            # configure and build (Debug, in build/)
+make test       # unit tests, plus content and replay tests when the assets exist
+make content    # verify assets/src and build the packs (build/content/*.spk)
+make play       # the game in a window
+make shots      # the game headless on the software renderer, PNG frames in build/shots
+make help       # every target
+```
+
+Without Make:
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+[docs/BUILDING.md](docs/BUILDING.md) describes the source layout and the content import. Linux builds run in Docker; see `tools/linux`.
+
+### PS Vita
+
+```sh
+make content
+docker run --rm -v "$PWD":/src -w /src vitasdk/vitasdk tools/linux/build_vita.sh
+```
+
+This writes `build-vita/apps/snails.vpk`. Copy it to the Vita and install it with VitaShell. The game writes a log to `ux0:data/snails/log.txt`. The LiveArea art and the manual are generated from the game images by `tools/scripts/make_vita_livearea.py` and `tools/scripts/make_vita_manual.py`, into `build/` (not committed).
+
+Vita controls:
+- **Pad:** the d-pad and left stick move the selection in menus and the cursor in stages. The right stick scrolls panels. Circle goes back.
+- **Touch:** the front screen works as the mouse.
+- **Rear panel:** slide a finger to move the cursor, tap to click.
+- The game follows the last device you used.
+
+## Tools
+
+- **`snailsc`** compiles the content: it imports the legacy files, verifies them and builds the `.spk` packs.
+- **`snails-editor`** (macOS and Linux) edits stages, fonts and sprite sets on the real engine, with hot reload and in-place play-testing. It saves the same source files byte for byte.
+- **`snails-viewer`** draws real pack content through `SpriteBatch`, on the Metal or the software renderer.
+- **`snails --replay FILE.SGD`** plays a recorded solution headless and checks the medal and the score.
+- **`snails --script STAGE FILE`** plays a list of timed tool placements and can record the run as an `.SGD`.
+- **`tools/scripts/replay_bot.py`** searches for placements that pass a stage. It is slow and solves only some stages; see below.
+
+## Replays
+
+The goal is a recorded solution for every one of the 84 stages at gold, silver and bronze, checked in `ctest`. Recordings from the original game are mostly stale: most no longer finish on the current stage data. The ones made by the bot are in `tests/replays/bot` (5 so far) and run as `replay_*` tests. More recordings are welcome: the game records every run as an `.SGD`.
+
+## Tests
+
+`ctest` runs:
+- the unit tests (`snails_tests [filter]`),
+- the content tests: import, verify, packs and the texture check against the shipped `.xnb`,
+- the bot replays.
+
+## License
+
+The original game's source was published under the GPL, and this port derives from it. This repository has no `LICENSE` file yet. The game assets are not GPL.
