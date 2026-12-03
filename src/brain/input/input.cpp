@@ -300,6 +300,9 @@ void InputBase::update(const BrainGameTime& t) {
       flick_delta = tc.flick_delta();
     }
   }
+  // A pad has no pointer to lift: without this a finger released before the switch to the pad left the pointer "up",
+  // which cleared the menu focus every frame (the focus is only taken while the pointer is down).
+  if (services().settings.use_gamepad && !services().settings.use_mouse && !touch_positioned) motion_pointer_down_ = true;
   if (actions == None) time_idle_ms_ += t.elapsed_real().total_ms();
   else time_idle_ms_ = 0;
 }

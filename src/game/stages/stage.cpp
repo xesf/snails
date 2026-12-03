@@ -577,7 +577,7 @@ void Stage::resume_game() {
     services().samples->use_audible_bounding_square = true;
   }
   if (services().music) services().music->resume_music();
-  if (services().cursor) services().cursor->set_visible(settings().show_cursor);
+  if (services().cursor) services().cursor->set_visible(settings().cursor_shown());
   if (gameplay_recorder.enabled) gameplay_recorder.resume();
 }
 

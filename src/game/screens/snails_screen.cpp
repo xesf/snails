@@ -147,14 +147,14 @@ void SnailsScreen::disable_input() {
   Cursor* c = services().cursor;
   if (c) {
     c->set_visible(cursor_mode != CursorMode::SnapToControl);
-    if (!settings().show_cursor) c->set_visible(false);
+    if (!settings().cursor_shown()) c->set_visible(false);
   }
 }
 
 void SnailsScreen::enable_input() {
   if (Cursor* c = services().cursor) {
     c->set_cursor(game_cursors::Default);
-    c->set_visible(settings().show_cursor);
+    c->set_visible(settings().cursor_shown());
   }
   ib_inst_bar_->show_label(UIInstructionLabel::LabelActionTypes::Accept);
   ib_inst_bar_->show_label(UIInstructionLabel::LabelActionTypes::Back);

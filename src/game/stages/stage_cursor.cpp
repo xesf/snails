@@ -180,7 +180,7 @@ void StageCursor::update(const BrainGameTime& t) {
       if (!menu.is_over(screen_position())) {
         switch (action_status_) {
           case StageCursorActionStatus::None:
-            if (settings().show_cursor && tool_ && !is_interacting_with_object()) {
+            if (settings().cursor_shown() && tool_ && !is_interacting_with_object()) {
               tool_action_is_valid_ = check_current_tool_is_valid();
               is_out_of_stock_ = false;
               set_cursor(CursorType::ToolCursor);
@@ -239,7 +239,7 @@ void StageCursor::update(const BrainGameTime& t) {
 
 void StageCursor::draw() {
   Stage& st = *Stage::current();
-  if (settings().show_cursor && is_cursor_tool_active() && !st.hud().tools_menu.is_over(screen_position()) &&
+  if (settings().cursor_shown() && is_cursor_tool_active() && !st.hud().tools_menu.is_over(screen_position()) &&
       state_ != State::PanningMap && tool_ && action_status_ == StageCursorActionStatus::None) {
     if (tool_->snap_it) draw_selected_tool_objects_snapped();
     else draw_selected_tool_objects();

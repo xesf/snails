@@ -59,7 +59,7 @@ void GameplayScreen::on_start() {
   time_multiplier = Stage::NORMAL_TIME_MULTIPLIER;
   st->is_paused = false;
   st->start();
-  if (Cursor* c = services().cursor) c->set_visible(settings().show_cursor);
+  if (Cursor* c = services().cursor) c->set_visible(settings().cursor_shown());
   if (settings().use_gamepad && !settings().use_mouse) center_cursor();
   if (services().samples) services().samples->use_audible_bounding_square = true;
 }
