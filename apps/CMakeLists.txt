@@ -9,6 +9,16 @@ endif()
 
 add_executable(snails snails/main.cpp)
 target_link_libraries(snails PRIVATE snails_platform snails_game)
+if(WIN32)
+  # One self-contained snails.exe: the C++ runtime is linked in, so no MinGW DLLs ship beside it.
+  target_link_options(snails PRIVATE -static -static-libgcc -static-libstdc++)
+  # The release build has no console window (the log goes to %APPDATA%/Snails/log.txt); the default keeps one,
+  # so `snails --replay` and the tests can print.
+  option(SNAILS_WINDOWS_GUI "Windows: build snails.exe without a console window" OFF)
+  if(SNAILS_WINDOWS_GUI)
+    target_link_options(snails PRIVATE -mwindows)
+  endif()
+endif()
 
 if(VITA)
   # eboot.bin and snails.vpk, with the content packs inside (app0:content). Build the packs first:

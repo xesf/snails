@@ -2,8 +2,8 @@
 #
 #   git tag v1.0.0 && git push origin v1.0.0     (or run the workflow by hand with a tag name)
 #
-# Platforms: macOS (universal app), Linux x86_64 (also the Steam Deck), PS Vita (.vpk).
-# Not yet ported, so not built: Windows, iOS, Android (docs/PLAN.md, phase 8). Add a job here when each lands.
+# Platforms: macOS (universal app), Linux x86_64 (also the Steam Deck), Windows x86_64, PS Vita (.vpk).
+# Not yet ported, so not built: iOS, Android (docs/PLAN.md, phase 8). Add a job here when each lands.
 #
 # The game assets are private and not GPL. Set up once, in Settings > Secrets and variables > Actions:
 #   variable ASSETS_REPO   owner/name of the private assets repository (it holds a src/ folder = assets/src)
@@ -105,6 +105,40 @@ jobs:
       - name: Upload to the draft release
         run: gh release upload "$TAG" "dist/snails-$TAG-linux-x86_64.tar.gz" --clobber
 
+  windows:
+    name: Windows
+    needs: draft
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build zip xvfb wine64 wine32:i386 \
+            gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix
+      - uses: ./.github/actions/packs
+        with:
+          assets-repo: ${{ vars.ASSETS_REPO }}
+          assets-token: ${{ secrets.ASSETS_TOKEN }}
+      - name: Build, with a console, for the tests
+        run: BUILD=build-windows-test tools/windows/build.sh
+      - name: Test the bot replays under Wine, headless so no OpenGL is needed
+        run: |
+          export WINEDEBUG=-all SNAILS_CONTENT="$PWD/build/content"
+          for f in tests/replays/bot/*.SGD; do xvfb-run -a wine build-windows-test/apps/snails.exe --replay "$f"; done
+      - name: Build the release program, without a console window
+        run: GUI=ON BUILD=build-windows tools/windows/build.sh
+      - name: Package
+        run: |
+          d="snails-$TAG-windows-x86_64"
+          mkdir -p "dist/$d/content"
+          cp build-windows/apps/snails.exe "dist/$d/Snails.exe"
+          cp build/content/*.spk "dist/$d/content/"
+          (cd dist && zip -qr "$d.zip" "$d")
+      - name: Upload to the draft release
+        run: gh release upload "$TAG" "dist/snails-$TAG-windows-x86_64.zip" --clobber
+
   vita:
     name: PS Vita
     needs: draft
@@ -137,7 +171,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [macos, linux, vita]
+    needs: [macos, linux, windows, vita]
     if: ${{ github.event.inputs.publish == 'true' || (github.event_name == 'push' && vars.AUTO_PUBLISH == 'true') }}
     runs-on: ubuntu-latest
     steps:

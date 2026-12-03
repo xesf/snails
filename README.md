@@ -7,7 +7,8 @@ A native C++ port of Snails, a puzzle game about guiding snails to the exit with
 | macOS | Runs (Metal renderer, Cocoa window, GameController, CoreAudio). |
 | PS Vita | Runs on hardware (GXM renderer, pad, touch, rear trackpad). Being tested. |
 | Steam Deck and Linux | Builds and passes tests in Docker (X11, OpenGL 3.3, evdev, ALSA). Not yet run on a Deck. |
-| Windows, iOS, Android | Not started. |
+| Windows | Builds with mingw-w64 and plays back the bot replays identically under Wine. The window and OpenGL path has not been run on Windows yet. |
+| iOS, Android | Not started. |
 
 The game plays at HD with an extended view, on a fixed 120 Hz tick. Achievements stay local: there is no Steam SDK. The port keeps the original's quirks and marks them in the code with `// As in the original: ...`.
 
@@ -42,6 +43,17 @@ ctest --test-dir build --output-on-failure
 
 [docs/BUILDING.md](docs/BUILDING.md) describes the source layout and the content import. Linux builds run in Docker; see `tools/linux`.
 
+### Windows
+
+The game cross-builds with mingw-w64, in Docker:
+
+```sh
+docker build -t snails-windows tools/windows
+docker run --rm -v "$PWD":/src -w /src snails-windows tools/windows/build.sh
+```
+
+This writes `build-windows/apps/snails.exe`, one self-contained program (add `GUI=ON` for a build without a console window, which logs to `%APPDATA%\Snails\log.txt`). It needs a graphics driver with OpenGL 3.3, finds the packs in a `content` folder beside it (or in `SNAILS_CONTENT`), and keeps saves in `%APPDATA%\Snails`. Gamepads use XInput and audio uses WASAPI.
+
 ### PS Vita
 
 ```sh
@@ -59,7 +71,7 @@ Vita controls:
 
 ## Releases
 
-`.github/workflows/release.yml` builds the macOS app (universal), the Linux and Steam Deck tarball and the Vita `.vpk`, and attaches them to a draft release. Push a tag such as `v1.0.0`, or run the workflow by hand with a tag name. Windows, iOS and Android are not built yet because they are not ported.
+`.github/workflows/release.yml` builds the macOS app (universal), the Linux and Steam Deck tarball, the Windows zip and the Vita `.vpk`, and attaches them to a draft release. Push a tag such as `v1.0.0`, or run the workflow by hand with a tag name. iOS and Android are not built yet because they are not ported.
 
 Set up once in the repository settings:
 - variable `ASSETS_REPO`: the private repository with the assets, as `owner/name`. It holds a `src/` folder, the same as `assets/src`.
