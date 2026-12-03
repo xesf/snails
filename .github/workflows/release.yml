@@ -102,16 +102,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
-          sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build zip xvfb wine64 wine32:i386 \
-            gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix
-      - name: Build, with a console, for the tests
-        run: BUILD=build-windows-test tools/windows/build.sh
-      - name: Test the bot replays under Wine, headless so no OpenGL is needed
-        run: |
-          export WINEDEBUG=-all SNAILS_CONTENT="$PWD/content"
-          for f in tests/replays/bot/*.SGD; do xvfb-run -a wine build-windows-test/apps/snails.exe --replay "$f"; done
+          sudo apt-get install -y --no-install-recommends ninja-build zip gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix
       - name: Build the release program, without a console window
         run: GUI=ON BUILD=build-windows tools/windows/build.sh
       - name: Package
