@@ -1,6 +1,32 @@
 # Snails
 
-A native C++ port of Snails, a puzzle game about guiding snails to the exit with tools. The original is C# on XNA. This port has no third-party dependencies: no SDL, no STL containers, no exceptions or RTTI in the runtime.
+They are slow and dumb, and they sure need you!
+
+Snails is a 2D platformer and puzzle game where the main objective is to help the snails reach the level exit.
+
+This repository is a native C++ port of the original game, which is written in C# on XNA. The port has no third-party dependencies: no SDL, no STL containers, no exceptions or RTTI in the runtime.
+
+## The game
+
+There are four game modes:
+
+- **The Escort:** take the snails to the exit.
+- **The Exterminator:** kill all the snails.
+- **The Snail King:** a special snail, the King, must be taken to the exit and kept alive.
+- **Time Attack:** take the snails to the exit within the time limit.
+
+There are many ways to finish a level, and some are better than others. The score depends on the time taken, the number of snails escorted and the coins collected, and it earns a gold, silver or bronze medal.
+
+Main features:
+
+- 84 levels in 4 themes
+- Achievements
+- Replayability: the same level plays in different ways
+- Six languages: English, French, Italian, German, Spanish and Portuguese
+
+The original game is free to play on [Steam](https://store.steampowered.com/app/353260/Snails/) and on [Itch.io](https://xesf.itch.io/snails). Its source is at [xesf/SnailsXNA](https://github.com/xesf/SnailsXNA).
+
+## The port
 
 | Platform | Status |
 |---|---|
@@ -103,6 +129,17 @@ The goal is a recorded solution for every one of the 84 stages at gold, silver a
 
 ## License
 
-The source code is licensed under the [GNU General Public License, version 2](LICENSE), the same as the original game's public source release, which this port derives from.
+The source code is licensed under the [GNU General Public License, version 2](LICENSE), the same as the original game's public source release, which this port derives from. If you use parts of the code, the original authors would like to hear about it.
 
 The licence covers the source code only. The game assets (art, sprites, textures, audio and the data files) are not open source and may not be redistributed; they are not in this repository.
+
+## Credits
+
+The game was created by the original team. This port is built on their code and keeps their game design.
+
+- **Designed and developed by:** Alexandre Fontoura and Jorge Lima
+- **Art:** Jorge Lima
+- **Music:** Rui Querido
+- **Additional levels:** Francisco Ferreira
+- **Special thanks:** Adrien Grandemange, Emilio Bologna, Lennart Böwering, Leonor Cachapuz, Marisa David, Michelle Silva, Miguel Lima and Rodrigo A. Gusman
+- **Additional sound effects:** [freesfx.co.uk](http://www.freesfx.co.uk/)
