@@ -26,18 +26,7 @@ BrainsLogoScreen::BrainsLogoScreen(ScreenNavigator* owner) : UIScreen(owner) {
   tmr_skip_->on_timer.add(UIControl::UIEvent::Handler::bind<BrainsLogoScreen, &BrainsLogoScreen::on_skip_timer>(this));
   controls().add(tmr_skip_);
 
-  panel_social_ = make_ref<UIPanel>(this);
-  panel_social_->set_parent_alignment(align::Horizontaly | align::Bottom);
-  panel_social_->margins.set_bottom(500);
-  panel_social_->set_size(native_resolution(Size(1000, 1000)));
-  controls().add(panel_social_);
-
-  img_facebook_ = make_ref<UIImage>(this, StrView("spriteset/menu-elements-1/Facebook"), StrView(CACHE_TEMPORARY));
-  img_facebook_->set_parent_alignment(align::Left | align::Vertically);
-  panel_social_->controls().add(img_facebook_);
-  img_twitter_ = make_ref<UIImage>(this, StrView("spriteset/menu-elements-1/Twitter"), StrView(CACHE_TEMPORARY));
-  img_twitter_->set_parent_alignment(align::Right | align::Vertically);
-  panel_social_->controls().add(img_twitter_);
+  // As in the original, the logo screen showed Facebook and Twitter icons below the logo; left out here.
 
   on_accept.add(UIControl::UIEvent::Handler::bind<BrainsLogoScreen, &BrainsLogoScreen::on_accept_handler>(this));
   // BrainGame.DisplayHDDAccessIcon = false: the port has no storage-access icon.

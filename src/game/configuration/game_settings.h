@@ -32,8 +32,9 @@ class GameSettings : public BrainSettings {
   bool show_eula = false, show_game_settings_window = false, show_close_tutorial_message = false;
   bool show_close_tutorial_shortcut = false, show_back_button_in_theme_selection = false, show_cursor = false;
   // The pointer is drawn where the setting says (off on touch platforms), and always with the pad, where it marks the
-  // selected control, as on the Xbox.
-  bool cursor_shown() const { return show_cursor || gamepad_mode(); }
+  // selected control, as on the Xbox. Where the input mode switches (the Vita, the Deck) it is always drawn: the pad,
+  // the rear trackpad and the mouse all use it.
+  bool cursor_shown() const { return show_cursor || gamepad_mode() || live_input_switching; }
   bool back_quits_game = true;  // Back on the main menu quits (not on a console: the system's button does)
   bool show_auto_save_screen = false, show_game_title_in_pause = false, show_quit_options = false;
   bool async_profile_loading = false, use_water_effect = false;

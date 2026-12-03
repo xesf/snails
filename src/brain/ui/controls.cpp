@@ -933,6 +933,37 @@ void UIScrollablePanel::update(const BrainGameTime& t) {
   if (state != PanState::None && state != PanState::Flicking && in.has(InputBase::DragComplete))
     state = PanState::DragEnd;
 
+  // The right stick scrolls too (pad mode), at a steady speed, where the finger drags and flicks.
+  if (GamePadInput* pad = InputBase::gamepad(); pad && services().settings.use_gamepad && !services().settings.use_mouse &&
+                                                  ((clip_to_parent && parent()->check_cursor_inside()) || !clip_to_parent)) {
+    Vector2 rs = pad->right_thumb();
+    f32 axis = orientation == PanelOrientation::Vertical ? rs.y : -rs.x;  // stick up/left shows what is above/left
+    if (axis != 0 && state != PanState::Dragging) {
+      stop_flick();
+      state = PanState::None;
+      f32 step = axis * (f32)sh * 1.5f * (f32)t.elapsed_real().total_ms() / 1000.0f;
+      if (orientation == PanelOrientation::Horizontal) {
+        f32 x_max = fabsf(size_in_pixels().width - parent_size_in_pixels().width) * -1;
+        f32 x = position_in_pixels().x + step;
+        x = x > 0 ? 0 : x < x_max ? x_max : x;
+        if (x != position_in_pixels().x) {
+          set_position_in_pixels(Vector2(x, position_in_pixels().y));
+          update_layout();
+          on_scroll(this);
+        }
+      } else {
+        f32 y_max = fabsf(size_in_pixels().height - (f32)page_rect.height) * -1;
+        f32 y = position_in_pixels().y + step;
+        y = y > 0 ? 0 : y < y_max ? y_max : y;
+        if (y != position_in_pixels().y) {
+          set_position_in_pixels(Vector2(position_in_pixels().x, y));
+          update_layout();
+          on_scroll(this);
+        }
+      }
+    }
+  }
+
   if (state == PanState::DragStart) {
     pan_elapsed_time = 0;
     pan_distance = 0;

@@ -8,6 +8,7 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/system_param.h>
+#include <math.h>
 #include <psp2/touch.h>
 #include <pthread.h>
 #include <string.h>
@@ -37,6 +38,9 @@ TouchState g_touch;
 SceUInt64 g_time_start = 0;
 SceTouchPanelInfo g_panel;
 bool g_rear_was = false;
+f32 g_rear_x = 0, g_rear_y = 0, g_rear_travel = 0;
+SceUInt64 g_rear_start = 0;
+i32 g_rear_tap_frames = 0;
 
 f32 stick(u8 v) {  // 0..255, centre 128 -> -1..1
   f32 f = ((f32)v - 127.5f) / 127.5f;
@@ -94,18 +98,42 @@ void update_touch() {
     g_mouse.x = (i32)g_touch.x;  // the first finger is also the mouse pointer: menus and the stage tools use it
     g_mouse.y = (i32)g_touch.y;
   }
-  g_mouse.left = g_touch.active;
-  // The rear panel could be the right mouse button, but a hand holding the Vita touches it all the time: every
-  // contact read as the mouse being used, which switched the input mode away from the pad (see the log).
-  constexpr bool REAR_PANEL_IS_RIGHT_BUTTON = false;
-  SceTouchData rear;
-  memset(&rear, 0, sizeof rear);
-  if (REAR_PANEL_IS_RIGHT_BUTTON && sceTouchPeek(SCE_TOUCH_PORT_BACK, &rear, 1) >= 0) {
-    bool now = rear.reportNum > 0;
-    if (now && !g_rear_was) g_mouse.right_presses++;
-    g_mouse.right = now;
-    g_rear_was = now;
+  // The rear panel is a trackpad: a finger sliding on it moves the pointer (relative, like a laptop's), and a short tap
+  // clicks. A hand holding the Vita rests on it without sliding, so resting contact is not mouse use (it was, once,
+  // and every grip switched the input mode away from the pad: see the log).
+  {
+    constexpr f32 SPEED = 1.6f;          // display pixels per panel pixel of finger travel
+    constexpr f32 DEAD = 3.0f;           // panel pixels: smaller moves are a resting hand
+    constexpr f32 TAP_MAX_TRAVEL = 40.0f;  // panel pixels, and
+    constexpr SceUInt64 TAP_MAX_US = 220000;  // time of a tap
+    constexpr i32 TAP_FRAMES = 6;        // the left button stays down this many frames after a tap
+    SceTouchData rear;
+    memset(&rear, 0, sizeof rear);
+    if (sceTouchPeek(SCE_TOUCH_PORT_BACK, &rear, 1) >= 0) {
+      bool now = rear.reportNum > 0;
+      f32 rx = now ? (f32)rear.report[0].x : 0, ry = now ? (f32)rear.report[0].y : 0;
+      if (now && g_rear_was) {
+        f32 dx = rx - g_rear_x, dy = ry - g_rear_y;
+        g_rear_travel += fabsf(dx) + fabsf(dy);
+        if (fabsf(dx) + fabsf(dy) >= DEAD) {
+          f32 px = (f32)g_mouse.x + dx * SPEED, py = (f32)g_mouse.y + dy * SPEED;
+          g_mouse.x = (i32)(px < 0 ? 0 : px > GxmDevice::DISPLAY_WIDTH - 1 ? GxmDevice::DISPLAY_WIDTH - 1 : px);
+          g_mouse.y = (i32)(py < 0 ? 0 : py > GxmDevice::DISPLAY_HEIGHT - 1 ? GxmDevice::DISPLAY_HEIGHT - 1 : py);
+        }
+      } else if (now) {
+        g_rear_travel = 0;
+        g_rear_start = sceKernelGetProcessTimeWide();
+      } else if (g_rear_was && g_rear_travel < TAP_MAX_TRAVEL && sceKernelGetProcessTimeWide() - g_rear_start < TAP_MAX_US) {
+        g_rear_tap_frames = TAP_FRAMES;  // a tap: press now, release after a few frames
+        g_mouse.left_presses++;
+      }
+      g_rear_x = rx;
+      g_rear_y = ry;
+      g_rear_was = now;
+    }
+    if (g_rear_tap_frames > 0) --g_rear_tap_frames;
   }
+  g_mouse.left = g_touch.active || g_rear_tap_frames > 0;
   g_touch.second = t.reportNum > 1;
   if (g_touch.second) {
     g_touch.x2 = (f32)(t.report[1].x - g_panel.minAaX) * sx;
@@ -117,9 +145,12 @@ void update_touch() {
 
 bool init(const Config&) {
   g_time_start = sceKernelGetProcessTimeWide();
+  g_mouse.x = GxmDevice::DISPLAY_WIDTH / 2;  // the pointer starts in the middle, for the rear trackpad
+  g_mouse.y = GxmDevice::DISPLAY_HEIGHT / 2;
   sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
   sceTouchGetPanelInfo(SCE_TOUCH_PORT_FRONT, &g_panel);
+  sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
   SceAppUtilInitParam ip;
   SceAppUtilBootParam bp;
   memset(&ip, 0, sizeof ip);
