@@ -1,4 +1,5 @@
-# Builds the game for every platform that has a port and attaches the packages to a DRAFT release.
+# Builds the game for every platform that has a port and attaches the packages to a release (a draft until every
+# package is there).
 #
 #   git tag v1.0.0 && git push origin v1.0.0     (or run the workflow by hand with a tag name)
 #
@@ -10,8 +11,8 @@
 # and data files) are not here and the workflow never needs them: no secret, token or second repository is involved.
 # `make dist-content` refreshes content/ from a checkout that has the source assets.
 #
-# The release is a draft. Publish it by hand, or let the workflow do it: run it by hand with "publish" ticked, or set the
-# variable AUTO_PUBLISH to true to publish every tag release.
+# A tag push publishes the release once every package is attached. To keep it a draft instead, set the repository
+# variable DRAFT_ONLY to true. A run started by hand publishes only if "publish" is ticked.
 name: Release
 
 on:
@@ -133,7 +134,7 @@ jobs:
   publish:
     name: Publish
     needs: [macos, linux, windows, vita]
-    if: ${{ github.event.inputs.publish == 'true' || (github.event_name == 'push' && vars.AUTO_PUBLISH == 'true') }}
+    if: ${{ github.event.inputs.publish == 'true' || (github.event_name == 'push' && vars.DRAFT_ONLY != 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Publish the release

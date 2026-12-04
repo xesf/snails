@@ -16,7 +16,7 @@ Version 1 was the original C# release on XNA. Version 2 is a rewrite of the game
 - **Stage, font and sprite editors** in `snails-editor` (macOS and Linux): edit any stage's data, paint tiles, add and delete objects, undo and redo, hot reload, and play-test in place with the tools.
 - **`snailsc`**, a content compiler that imports the original's data and builds compact packs, with checks that every conversion round-trips.
 - **Gameplay replays.** `snails --replay FILE.SGD` plays a recorded solution and checks its medal. `snails --script` plays timed tool placements and records them, and `tools/scripts/replay_bot.py` searches for solutions. Five bot recordings are included and run as tests.
-- **GitHub Actions release workflow** that builds the macOS, Linux, Windows and Vita packages, with the compiled content packs inside, and attaches them to a draft release.
+- **GitHub Actions release workflow** that builds the macOS, Linux, Windows and Vita packages, with the compiled content packs inside, and attaches them to a release, published when every package is there.
 - **GPL v2 license**, the same as the original's source release.
 
 ### Changed

@@ -97,11 +97,11 @@ Vita controls:
 
 ## Releases
 
-`.github/workflows/release.yml` builds the macOS app (universal), the Linux and Steam Deck tarball, the Windows zip and the Vita `.vpk`, and attaches them to a draft release. Push a tag such as `v1.0.0`, or run the workflow by hand with a tag name. iOS and Android are not built yet because they are not ported.
+`.github/workflows/release.yml` builds the macOS app (universal), the Linux and Steam Deck tarball, the Windows zip and the Vita `.vpk`, and attaches them to a release. Push a tag such as `v1.0.0`, or run the workflow by hand with a tag name. iOS and Android are not built yet because they are not ported.
 
 The workflow needs no secret and no other repository. Every package is ready to play, because it contains the compiled packs from `content/`. The source assets are not involved.
 
-The release is a draft. Publish it by hand, or run the workflow by hand with "publish" ticked, or set the variable `AUTO_PUBLISH` to `true` to publish every tag release.
+The release is created as a draft and published when every package is attached. To keep it a draft, set the repository variable `DRAFT_ONLY` to `true`. A run started by hand publishes only if "publish" is ticked.
 
 ## Tools
 
